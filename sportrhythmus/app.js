@@ -5,6 +5,10 @@ const DAYS = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','S
 const KINDS = {k:{l:'Kraft & Core',c:'var(--k)'},a:{l:'Ausdauer',c:'var(--a)'},o:{l:'Oberkörper',c:'var(--o)'},r:{l:'Regeneration',c:'var(--r)'}};
 const TY = {reps:'Wiederholungen',sec:'Sekunden',dist:'Meter',cardio:'Ausdauer (Minuten)',sally:'Bring Sally Up'};
 const SALLY_URL = 'https://www.youtube.com/results?search_query=bring+sally+up+push+up+challenge';
+// Lied für Bring Sally Up: liegt auf dem NAS im Ordner musik/ (siehe README), nicht im Repo
+const SONG = 'musik/bring-sally-up.mp3';
+let SONG_OK = false;
+fetch(SONG, {method: 'HEAD'}).then(r => { SONG_OK = r.ok && /audio|mpeg|octet/.test(r.headers.get('content-type') || ''); if (SONG_OK && S.sel) renderToday(); }).catch(() => {});
 
 /* ---------- Hilfen ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -143,7 +147,7 @@ function renderToday() {
       html += `<div class="ex fold" style="--c:${col(d.k)}"><button class="ex-sum" data-fold="${esc(fk)}" aria-expanded="false"><span class="okc">${chk}</span><span class="nm"><b>${esc(x.n)}</b><small>${esc(short(x, k) || 'erledigt')}</small></span><span class="chev" aria-hidden="true">▾</span></button></div>`;
       return;
     }
-    html += `<div class="ex${dn ? ' open' : ''}" style="--c:${col(d.k)}"><div class="ex-h"><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}</p>${x.ty === 'sally' ? `<a class="song" href="${SALLY_URL}" target="_blank" rel="noopener">♪ Lied öffnen</a>` : ''}${dn ? `<button class="btn2 ex-close" data-fold="${esc(fk)}" aria-expanded="true">Einklappen ▴</button>` : ''}</div>`;
+    html += `<div class="ex${dn ? ' open' : ''}" style="--c:${col(d.k)}"><div class="ex-h"><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}</p>${x.ty === 'sally' ? (SONG_OK ? '<span class="song">♪ Lied startet mit dem Timer</span>' : `<a class="song" href="${SALLY_URL}" target="_blank" rel="noopener">♪ Lied öffnen</a>`) : ''}${dn ? `<button class="btn2 ex-close" data-fold="${esc(fk)}" aria-expanded="true">Einklappen ▴</button>` : ''}</div>`;
     if (x.ty === 'cardio') {
       const v = val(k, x, 0) || {}, src = merged(sourcesFor(k));
       html += `<div class="cardio" data-e="${e}"><label class="f">Minuten<input type="number" inputmode="numeric" data-c="min" value="${esc(v.min ?? '')}" placeholder="${x.sets[0]}"></label><label class="f">Meter<input type="number" inputmode="numeric" data-c="m" value="${esc(v.m ?? '')}" placeholder="z. B. 6500"></label><label class="f">Ø Puls<input type="number" inputmode="numeric" data-c="hf" value="${esc(v.hf ?? '')}" placeholder="bpm"></label><button class="tmr" data-t="${e}" data-s="0" title="Timer" aria-label="Timer">${clk}</button><button class="chk${v.done ? ' on' : ''}" data-cd="${e}" aria-pressed="${!!v.done}" aria-label="Einheit erledigt">${chk}</button></div>`;
@@ -338,23 +342,25 @@ let T = null;
 function beep(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
 function openTimer(e, s) {
   const x = dayPlan(S.sel).x[e], up = x.ty === 'sally', total = x.ty === 'cardio' ? x.sets[0] * 60 : x.ty === 'sally' ? 210 : x.sets[s];
-  T = {x, e, s, up, total, el: 0, run: null, date: ymd(S.sel)};
+  T = {x, e, s, up, total, el: 0, run: null, date: ymd(S.sel), audio: up && SONG_OK ? new Audio(SONG) : null};
+  if (T.audio) { T.audio.preload = 'auto'; T.audio.addEventListener('ended', () => { if (T && T.run) finish(false); }); }
   $('t-title').textContent = x.n + (x.ty === 'sec' ? ' · Satz ' + (s + 1) : '');
-  $('t-sub').textContent = up ? 'Hoch bei „Bring Sally Up“, halten bei „Bring Sally Down“. Stopp, wenn du absetzt.' : x.ty === 'sec' ? 'Ziel ' + target(x) + (x.note ? ' ' + x.note : '') : 'Countdown ' + x.sets[0] + ' Minuten';
+  $('t-sub').textContent = up ? (T.audio ? 'Das Lied startet mit „Start“. ' : '') + 'Hoch bei „Bring Sally Up“, halten bei „Bring Sally Down“. Stopp, wenn du absetzt.' : x.ty === 'sec' ? 'Ziel ' + target(x) + (x.note ? ' ' + x.note : '') : 'Countdown ' + x.sets[0] + ' Minuten';
   $('t-go').textContent = 'Start'; tick(); $('ov').classList.add('on'); $('t-go').focus();
 }
 function tick() {
   $('t-clock').textContent = mmss(T.up ? T.el : Math.max(0, T.total - T.el));
   $('t-bar').style.width = Math.min(100, T.el / T.total * 100) + '%';
-  let cue = ''; if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
+  let cue = ''; if (T.up && T.audio) cue = T.el ? 'Folge dem Lied' : ''; else if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
   $('t-cue').textContent = cue;
 }
 function startStop() {
-  if (T.run) { clearInterval(T.run); T.run = null; $('t-go').textContent = 'Weiter'; return; }
-  beep(660); $('t-go').textContent = 'Pause';
+  if (T.run) { clearInterval(T.run); T.run = null; if (T.audio) T.audio.pause(); $('t-go').textContent = 'Weiter'; return; }
+  if (T.audio) T.audio.play().catch(() => { T.audio = null; tick(); }); else beep(660);
+  $('t-go').textContent = 'Pause';
   T.run = setInterval(() => { T.el++; if (!T.up && T.total - T.el <= 3 && T.total - T.el > 0) beep(520, 90); if (T.x.ty === 'sec' && T.x.lo === T.el) beep(990, 120); tick(); if (T.el >= T.total) finish(true); }, 1000);
 }
-function closeTimer() { if (T) clearInterval(T.run); T = null; $('ov').classList.remove('on'); }
+function closeTimer() { if (T) { clearInterval(T.run); if (T.audio) T.audio.pause(); } T = null; $('ov').classList.remove('on'); }
 function finish(full) {
   if (!T) return; clearInterval(T.run); const t = T; closeTimer();
   if (full) beep(1100, 400);
