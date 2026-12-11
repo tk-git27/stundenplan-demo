@@ -245,5 +245,11 @@ a{text-decoration:none}
 .fold-card>summary::after,.dayopts>summary::after{content:"";width:10px;height:10px;border-right:2.2px solid var(--mu);border-bottom:2.2px solid var(--mu);transform:rotate(45deg) translate(-2px,-2px);margin:0 6px 0 10px;flex:none}
 .fold-card[open]>summary::after,.dayopts[open]>summary::after{content:"";transform:rotate(-135deg) translate(-2px,-2px)}
 .dayopts>summary{justify-content:space-between}
+
+/* Musik */
+#mu-player iframe{display:block;border:0;border-radius:12px;margin-bottom:12px}
+#mu-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#music .sub{margin-top:10px}
+@media(max-width:420px){#mu-form{grid-template-columns:minmax(0,1fr)}}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}

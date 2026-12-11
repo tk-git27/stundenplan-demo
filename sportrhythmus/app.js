@@ -458,6 +458,30 @@ document.addEventListener('change', async ev => {
 document.addEventListener('keydown', ev => { if (T && ev.key === 'Escape') closeTimer(); });
 document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('dayopts')) S.dayopts = ev.target.open; }, true);
 
+/* ---------- Musik: Spotify-Player direkt in der Seite ---------- */
+const MU_KEY = 'sr_spotify';
+function spotifyEmbed(url) {  // open.spotify.com/(intl-de/)playlist/ID oder spotify:playlist:ID -> Einbettungs-Adresse
+  const m = String(url || '').trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?|spotify:)(playlist|album|track|artist|show|episode)[/:]([A-Za-z0-9]{10,40})/);
+  return m ? `https://open.spotify.com/embed/${m[1]}/${m[2]}?theme=0` : null;
+}
+function renderMusic() {
+  let url = ''; try { url = localStorage.getItem(MU_KEY) || ''; } catch (e) {}
+  const src = spotifyEmbed(url), box = $('mu-player'), cur = box.querySelector('iframe');
+  $('mu-sub').textContent = src ? 'Spotify' : 'Spotify-Link hinterlegen';
+  $('mu-url').value = url;
+  if (!src) { box.innerHTML = ''; return; }
+  if (cur && cur.src === src) return;  // laufende Wiedergabe nicht unterbrechen
+  box.innerHTML = `<iframe title="Spotify-Player" src="${esc(src)}" width="100%" height="152" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
+}
+$('mu-form').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const v = $('mu-url').value.trim();
+  if (v && !spotifyEmbed(v)) { toast('Bitte einen Link von open.spotify.com einfügen'); return; }
+  try { if (v) localStorage.setItem(MU_KEY, v); else localStorage.removeItem(MU_KEY); } catch (e) {}
+  renderMusic(); toast(v ? 'Musik gespeichert' : 'Musik entfernt');
+});
+renderMusic();
+
 /* ---------- Login & Start ---------- */
 function showLogin() { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('l-user').focus(); }
 $('login-form').addEventListener('submit', async ev => {
