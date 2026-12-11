@@ -35,7 +35,7 @@ function seed() {
   // Verlauf der letzten 7 Wochen (Beispiel)
   for (let w = -7; w < 0; w++) { const g = (w + 8) / 8;
     plan.days.forEach((d, i) => { if (!d.x.length || r() < .12) return; const day = ymd(addDays(monday(today), 7 * w + i)); db.log[day] = {};
-      d.x.forEach(x => { const v = x.ty === 'cardio' ? [{min: 30, m: Math.round(6150 + 650 * g + r() * 180), hf: Math.round(138 + r() * 8), src: 'rower+garmin'}]
+      d.x.forEach(x => { const v = x.ty === 'cardio' ? [{min: 30, m: Math.round(6150 + 650 * g + r() * 180), hf: Math.round(138 + r() * 8), src: 'rower+garmin', done: true}]
         : x.ty === 'sally' ? [Math.round(95 + 90 * g + r() * 25)] : x.ty === 'sec' ? x.sets.map(() => Math.round(30 + 12 * g + r() * 5))
         : x.sets.map(t => Math.max(1, t - Math.round(r() * 2 * (1 - g)))); db.log[day][x.n] = {ty: x.ty, v}; }); }); }
   // Garmin: 60 Tage Gesundheitswerte, Aktivitäten passend zum Plan
@@ -62,6 +62,8 @@ function seed() {
 let DB;
 try { DB = JSON.parse(localStorage.getItem(KEY)); } catch (e) { DB = null; }
 if (!DB) DB = seed();
+// Ältere Testdaten: übernommene Ruder-Einheiten galten als erledigt
+for (const day of Object.values(DB.log || {})) for (const l of Object.values(day)) for (const v of (l.v || [])) if (v && typeof v === 'object' && v.src && v.done == null) v.done = true;
 // Umbenennung: alte Testdaten von „Fitnessstudio“ auf „Kraftraum“
 for (const q of [DB.gym, ...Object.values(DB.days || {})]) if (q && q.t === 'Fitness' + 'studio') q.t = 'Kraftraum';
 // Beispiel: Schlüssel läuft in 12 Tagen ab, damit man die Erinnerung sieht

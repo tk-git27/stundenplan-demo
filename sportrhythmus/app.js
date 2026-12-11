@@ -37,7 +37,7 @@ const safe = p => p.catch(e => { toast(e.message || 'Speichern fehlgeschlagen');
 /* ---------- Zustand ---------- */
 const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
 const S = {base: null, weeks: {}, days: {}, gym: null, log: {}, rower: [], garmin: null, gstatus: null,
-  wk: 0, sel: null, edSel: 0, scope: 'perm', draft: {}};
+  wk: 0, sel: null, edSel: 0, scope: 'perm', draft: {}, open: {}};
 const wkStart = (w = S.wk) => addDays(mondayOf(today()), 7 * w);
 const weekPlan = (w = S.wk) => S.weeks[ymd(wkStart(w))] || S.base;
 function dayPlan(date) {  // date: Date
@@ -49,7 +49,10 @@ function dayPlan(date) {  // date: Date
 const col = k => KINDS[k]?.c || 'var(--ac)';
 const L = (date, x) => (S.log[date] || {})[x.n];
 const val = (date, x, s) => { const l = L(date, x); return l && l.v[s] != null ? l.v[s] : null; };
-function cnt(date) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d.x.forEach(x => x.sets.forEach((_, s) => { t++; if (val(k, x, s) != null) n++; })); return {t, d: n}; }
+// Ausdauer zählt erst als erledigt, wenn abgehakt, nicht schon beim Eintragen oder Übernehmen
+const isDone = (date, x, s) => { const v = val(date, x, s); return x.ty === 'cardio' ? !!(v && v.done) : v != null; };
+const exDone = (date, x) => x.sets.every((_, s) => isDone(date, x, s));
+function cnt(date) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d.x.forEach(x => x.sets.forEach((_, s) => { t++; if (isDone(k, x, s)) n++; })); return {t, d: n}; }
 
 async function loadAll() {
   const t = today(), from = addDays(mondayOf(t), -7 * 8), to = addDays(mondayOf(t), 13);
@@ -135,10 +138,15 @@ function renderToday() {
     <div class="mode" role="group" aria-label="Ort"><button data-mode="home" class="${gymOn ? '' : 'on'}">Zuhause</button><button data-mode="gym" class="${gymOn ? 'on' : ''}">Kraftraum</button></div>`;
   if (!d.x.length) html += '<p class="rest-msg">Regeneration. Kein festes Training: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
   d.x.forEach((x, e) => {
-    html += `<div class="ex"><div class="ex-h"><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}</p>${x.ty === 'sally' ? `<a class="song" href="${SALLY_URL}" target="_blank" rel="noopener">♪ Lied öffnen</a>` : ''}</div>`;
+    const fk = k + '|' + x.n, dn = exDone(k, x);
+    if (dn && !S.open[fk]) {  // erledigt: eingeklappt, zum Ansehen wieder aufklappbar
+      html += `<div class="ex fold" style="--c:${col(d.k)}"><button class="ex-sum" data-fold="${esc(fk)}" aria-expanded="false"><span class="okc">${chk}</span><span class="nm"><b>${esc(x.n)}</b><small>${esc(short(x, k) || 'erledigt')}</small></span><span class="chev" aria-hidden="true">▾</span></button></div>`;
+      return;
+    }
+    html += `<div class="ex${dn ? ' open' : ''}" style="--c:${col(d.k)}"><div class="ex-h"><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}</p>${x.ty === 'sally' ? `<a class="song" href="${SALLY_URL}" target="_blank" rel="noopener">♪ Lied öffnen</a>` : ''}${dn ? `<button class="btn2 ex-close" data-fold="${esc(fk)}" aria-expanded="true">Einklappen ▴</button>` : ''}</div>`;
     if (x.ty === 'cardio') {
       const v = val(k, x, 0) || {}, src = merged(sourcesFor(k));
-      html += `<div class="cardio" data-e="${e}"><label class="f">Minuten<input type="number" inputmode="numeric" data-c="min" value="${esc(v.min ?? '')}" placeholder="${x.sets[0]}"></label><label class="f">Meter<input type="number" inputmode="numeric" data-c="m" value="${esc(v.m ?? '')}" placeholder="z. B. 6500"></label><label class="f">Ø Puls<input type="number" inputmode="numeric" data-c="hf" value="${esc(v.hf ?? '')}" placeholder="bpm"></label><button class="tmr" data-t="${e}" data-s="0" title="Timer" aria-label="Timer">${clk}</button></div>`;
+      html += `<div class="cardio" data-e="${e}"><label class="f">Minuten<input type="number" inputmode="numeric" data-c="min" value="${esc(v.min ?? '')}" placeholder="${x.sets[0]}"></label><label class="f">Meter<input type="number" inputmode="numeric" data-c="m" value="${esc(v.m ?? '')}" placeholder="z. B. 6500"></label><label class="f">Ø Puls<input type="number" inputmode="numeric" data-c="hf" value="${esc(v.hf ?? '')}" placeholder="bpm"></label><button class="tmr" data-t="${e}" data-s="0" title="Timer" aria-label="Timer">${clk}</button><button class="chk${v.done ? ' on' : ''}" data-cd="${e}" aria-pressed="${!!v.done}" aria-label="Einheit erledigt">${chk}</button></div>`;
       if (v.src) html += `<div class="src"><span><strong>Übernommen</strong> (${v.src.replace('rower', 'Rudergerät').replace('garmin', 'Garmin').replace('+', ' + ')})${v.spm ? ' · ' + de(v.spm) + ' Schläge/min' : ''}${v.watt ? ' · Ø ' + de(v.watt) + ' W' : ''}</span></div>`;
       else if (src) html += `<div class="src"><span><strong>${src.src.includes('rower') ? 'Rudergerät' : 'Garmin'}${src.src.includes('+') ? ' + Garmin' : ''}:</strong> ${src.min} min${src.m ? ' · ' + de(src.m) + ' m' : ''}${src.hf ? ' · ' + src.hf + ' bpm' : ''}</span><button class="btn2" data-g="${e}">Übernehmen</button></div>`;
     } else x.sets.forEach((t, s) => { html += setRow(d, k, x, e, s, t); });
@@ -264,14 +272,14 @@ function renderPlan() {
   const d = S.edSel === GYM ? S.gym : p.days[S.edSel];
   $('editor').innerHTML = `<h2 style="font-size:30px;margin-bottom:14px">${S.edSel === GYM ? 'Kraftraum' : DAYS[S.edSel]}</h2>
   <div class="frow"><label class="f">Bezeichnung<input type="text" id="e-t" value="${esc(d.t)}" maxlength="60"></label><label class="f">Art (Farbe)<select id="e-k">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === d.k ? ' selected' : ''}>${v.l}</option>`).join('')}</select></label></div>
-  ${d.x.map((x, e) => `<div class="erow" data-e="${e}"><label class="f">Übung<input type="text" data-f="n" value="${esc(x.n)}" maxlength="100"></label>
+  ${d.x.map((x, e) => `<div class="erow" data-e="${e}"><button type="button" class="drag" data-drag="${e}" aria-label="${esc(x.n)} verschieben (ziehen oder Pfeiltasten)" title="Ziehen zum Verschieben">⠿</button><label class="f">Übung<input type="text" data-f="n" value="${esc(x.n)}" maxlength="100"></label>
    <label class="f">Typ<select data-f="ty">${Object.entries(TY).map(([k, v]) => `<option value="${k}"${k === x.ty ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
    <label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
    <label class="f">ab<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="–" title="Untergrenze, z. B. 30 bei 30–45 s"></label>
    <label class="f">Hinweis<input type="text" data-f="note" value="${esc(x.note || '')}" placeholder="pro Seite …" maxlength="200"></label>
    <label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> kg</label>
    <button class="x" data-del="${e}" aria-label="Übung entfernen">×</button></div>`).join('') || '<p class="rest-msg">Keine Übungen, der Tag gilt als Regeneration.</p>'}
-  <p class="note" style="margin:10px 0 0">Ziel je Satz: ein Wert pro Satz, z. B. „12 / 10 / 8“. „ab“ ist die Untergrenze eines Bereichs (10–12 Wdh., 30–45 s). „kg“ fragt bei jedem Satz das Gewicht ab.</p>
+  <p class="note" style="margin:10px 0 0">Reihenfolge: Übung am Griff ⠿ ziehen. Ziel je Satz: ein Wert pro Satz, z. B. „12 / 10 / 8“. „ab“ ist die Untergrenze eines Bereichs (10–12 Wdh., 30–45 s). „kg“ fragt bei jedem Satz das Gewicht ab.</p>
   <div class="acts"><button class="btn" id="add">+ Übung</button>${S.edSel === GYM ? '' : `<label class="f" style="display:flex;gap:8px;align-items:center">Tag tauschen mit <select id="sw" style="width:auto">${DAYS.map((n, i) => i === S.edSel ? '' : `<option value="${i}">${n}</option>`).join('')}</select></label><button class="btn2" id="dosw">Tauschen</button><button class="btn2" id="reset">Standardplan</button>`}</div>`;
 }
 async function savePlan() {
@@ -279,6 +287,37 @@ async function savePlan() {
   if (S.scope === 'week') { const k = ymd(wkStart(0)); await safe(api('PUT', '/plan/week/' + k, S.weeks[k])); }
   else await safe(api('PUT', '/plan', S.base));
 }
+async function moveEx(from, to) {  // Reihenfolge der Übungen ändern
+  const q = editable(); if (to < 0 || to >= q.x.length || from === to) return;
+  const [x] = q.x.splice(from, 1); q.x.splice(to, 0, x); renderAll(); await savePlan();
+}
+/* Drag and Drop per Zeiger (Maus und Finger) */
+let DRAG = null;
+document.addEventListener('pointerdown', ev => {
+  const h = ev.target.closest('[data-drag]'); if (!h) return;
+  ev.preventDefault();
+  const row = h.closest('.erow'); DRAG = {row, from: +row.dataset.e, box: row.parentNode};
+  h.setPointerCapture(ev.pointerId); row.classList.add('dragging');
+});
+document.addEventListener('pointermove', ev => {
+  if (!DRAG) return;
+  const rows = [...DRAG.box.querySelectorAll('.erow')].filter(r => r !== DRAG.row);
+  const next = rows.find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+  if (next) { if (DRAG.row.nextSibling !== next) DRAG.box.insertBefore(DRAG.row, next); }
+  else { const last = rows[rows.length - 1]; if (last && last.nextSibling !== DRAG.row) last.after(DRAG.row); }
+  if (ev.clientY < 60) scrollBy(0, -12); else if (ev.clientY > innerHeight - 60) scrollBy(0, 12);
+});
+const endDrag = () => {
+  if (!DRAG) return; const d = DRAG; DRAG = null; d.row.classList.remove('dragging');
+  const to = [...d.box.querySelectorAll('.erow')].indexOf(d.row);
+  if (to !== d.from) { moveEx(d.from, to); toast('Reihenfolge gespeichert'); } else renderPlan();
+};
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+document.addEventListener('keydown', ev => {
+  const h = ev.target.closest && ev.target.closest('[data-drag]'); if (!h || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+  ev.preventDefault(); const from = +h.dataset.drag, to = from + (ev.key === 'ArrowUp' ? -1 : 1);
+  moveEx(from, to).then(() => { const n = document.querySelector(`[data-drag="${to}"]`); if (n) n.focus(); });
+});
 function editable() {  // Wochenänderung: Kopie des dauerhaften Plans anlegen
   if (S.edSel !== GYM && S.scope === 'week') { const k = ymd(wkStart(0)); if (!S.weeks[k]) S.weeks[k] = clone(S.base); }
   return edTarget();
@@ -320,7 +359,7 @@ function finish(full) {
   if (!T) return; clearInterval(T.run); const t = T; closeTimer();
   if (full) beep(1100, 400);
   if (t.el > 0 || full) {
-    if (t.x.ty === 'cardio') { const v = Object.assign({}, val(t.date, t.x, 0) || {}); v.min = Math.round(t.el / 60) || v.min; putLog(t.date, t.x, 0, v); }
+    if (t.x.ty === 'cardio') { const v = Object.assign({}, val(t.date, t.x, 0) || {}); v.min = Math.round(t.el / 60) || v.min; if (full) v.done = true; putLog(t.date, t.x, 0, v); }
     else { const old = val(t.date, t.x, t.s); putLog(t.date, t.x, t.s, old && typeof old === 'object' ? {...old, v: t.el} : t.x.kg ? {v: t.el, kg: lastKg(t.date, t.x, t.s)} : t.el); }
     toast(full ? 'Geschafft!' : 'Eingetragen: ' + mmss(t.el));
   }
@@ -343,7 +382,12 @@ document.addEventListener('click', async ev => {
   if (b.dataset.kg) { const [e, s, dir] = b.dataset.kg.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s, v = val(date, x, s);
     const cur = (v && typeof v === 'object' ? v.kg : null) ?? S.draft[k + '|kg'] ?? lastKg(date, x, s) ?? 0, nv = Math.max(0, Math.round((cur + dir * 2.5) * 10) / 10);
     if (v != null) putLog(date, x, s, {v: num(v), kg: nv}); else { S.draft[k + '|kg'] = nv; renderToday(); } return; }
+  if (b.dataset.fold) { const f = b.dataset.fold; if (S.open[f]) delete S.open[f]; else S.open[f] = true; renderToday(); return; }
+  if (b.dataset.cd != null) { const x = d.x[+b.dataset.cd], v = Object.assign({}, val(date, x, 0) || {});
+    if (v.done) delete v.done; else { v.done = true; if (v.min == null) v.min = x.sets[0]; delete S.open[date + '|' + x.n]; }
+    putLog(date, x, 0, v); return; }
   if (b.dataset.ck) { const [e, s] = b.dataset.ck.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s;
+    delete S.open[date + '|' + x.n];  // letzter Satz abgehakt → Übung klappt ein
     if (val(date, x, s) != null) putLog(date, x, s, null);
     else { const v = S.draft[k] ?? x.sets[s]; putLog(date, x, s, x.kg ? {v, kg: S.draft[k + '|kg'] ?? lastKg(date, x, s)} : v); }
     return; }
