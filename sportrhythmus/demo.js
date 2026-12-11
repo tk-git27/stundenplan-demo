@@ -119,7 +119,7 @@ window.fetch = (url, opt = {}) => {
 document.addEventListener('DOMContentLoaded', () => {
   const bar = document.createElement('div');
   bar.className = 'demo-bar';
-  bar.innerHTML = 'Testversion: Einträge bleiben nur in diesem Browser. Garmin- und Rudergerät-Daten sind Beispiele. <button type="button" id="demo-reset">Zurücksetzen</button>';
+  bar.innerHTML = 'Testversion · Daten nur in diesem Browser <button type="button" id="demo-reset">Zurücksetzen</button>';
   document.body.prepend(bar);
   const exp = document.querySelector('a[href="/api/export"]'); if (exp) exp.remove();
   document.getElementById('demo-reset').addEventListener('click', () => { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); });

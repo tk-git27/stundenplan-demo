@@ -93,8 +93,9 @@ async function putLog(date, x, s, v) {
 }
 
 /* ---------- Heute ---------- */
-function ring(p) { const r = 36, C = 2 * Math.PI * r; return `<svg class="ring" viewBox="0 0 88 88" aria-label="${Math.round(p * 100)} Prozent"><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--sf2)" stroke-width="8"/><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--ac)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 44 44)"/><text x="44" y="51" text-anchor="middle" fill="var(--ink)" font-family="Barlow Condensed" font-size="22" font-weight="700">${Math.round(p * 100)}%</text></svg>`; }
+function ring(p) { const r = 36, C = 2 * Math.PI * r; return `<svg class="ring" viewBox="0 0 88 88" aria-label="${Math.round(p * 100)} Prozent"><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--sf2)" stroke-width="7"/><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--ac)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 44 44)"/><text x="44" y="51" text-anchor="middle" fill="var(--ink)" font-family="Barlow Condensed" font-size="26" font-weight="600">${Math.round(p * 100)}%</text></svg>`; }
 const chk = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--mu)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"/></svg>';
+const chev = up => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
 const clk = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--mu)" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>';
 const unit = x => x.ty === 'reps' ? 'Wdh.' : x.ty === 'dist' ? 'm' : x.ty === 'cardio' ? 'min' : 's';
 const target = x => x.ty === 'cardio' ? x.sets[0] + ' min' : x.ty === 'sally' ? 'bis 3:30'
@@ -119,12 +120,15 @@ function setRow(d, date, x, e, s, t) {
   const v = val(date, x, s), k = date + '|' + e + '|' + s, dn = v != null;
   const cur = num(v) ?? S.draft[k] ?? t;
   const low = dn && (x.ty === 'reps' || x.ty === 'sec' || x.ty === 'dist') && num(v) < (x.lo || t);
-  const kg = x.kg ? ((v && typeof v === 'object' ? v.kg : null) ?? S.draft[k + '|kg'] ?? lastKg(date, x, s)) : null;
-  return `<div class="set${dn ? ' done' : ''}" style="--c:${col(d.k)}"><div class="lbl"><b>${x.ty === 'sally' ? 'Lauf' : 'Satz ' + (s + 1)}</b>Ziel ${x.ty === 'sally' ? '3:30' : (x.lo ? x.lo + '–' : '') + t}${low ? '<div class="below">unter Ziel</div>' : ''}</div>
-   <div><div class="step"><button data-st="${e}|${s}|-1" aria-label="weniger">−</button><output>${showVal(x, cur)}</output><button data-st="${e}|${s}|1" aria-label="mehr">+</button></div>
-   ${x.kg ? `<div class="kgrow" style="margin-top:6px"><span class="kgl">Gewicht</span> <div class="kg"><button data-kg="${e}|${s}|-1" aria-label="leichter">−</button><output>${kg != null ? de(kg, kg % 1 ? 1 : 0) + ' kg' : '– kg'}</output><button data-kg="${e}|${s}|1" aria-label="schwerer">+</button></div></div>` : ''}</div>
-   ${x.ty === 'sec' || x.ty === 'sally' ? `<button class="tmr" data-t="${e}" data-s="${s}" aria-label="Timer">${clk}</button>` : '<span></span>'}
-   <button class="chk" data-ck="${e}|${s}" aria-pressed="${dn}" aria-label="Satz erledigt">${chk}</button></div>`;
+  return `<div class="set${dn ? ' done' : ''}"><span class="no">${x.ty === 'sally' ? '' : s + 1}</span>
+   <div class="step"><button data-st="${e}|${s}|-1" aria-label="weniger">−</button><output${low ? ' class="low" title="unter Ziel"' : ''}>${showVal(x, cur)}</output><button data-st="${e}|${s}|1" aria-label="mehr">+</button></div><span class="grow"></span>
+   ${x.ty === 'sec' || x.ty === 'sally' ? `<button class="tmr" data-t="${e}" data-s="${s}" aria-label="Timer starten" title="Timer starten">${clk}</button>` : ''}
+   <button class="chk" data-ck="${e}|${s}" aria-pressed="${dn}" aria-label="Satz ${s + 1} erledigt">${chk}</button></div>`;
+}
+function exKg(date, x, e) {  // ein Gewicht je Übung: Eingabe, sonst heutiger Eintrag, sonst letztes Training
+  const k = date + '|' + e + '|kg'; if (S.draft[k] != null) return S.draft[k];
+  const l = L(date, x); if (l) for (const v of l.v) if (v && typeof v === 'object' && v.kg != null) return v.kg;
+  return lastKg(date, x, x.sets.length);
 }
 function lastKg(date, x, s) {  // Vorschlag: Gewicht des vorigen Satzes, sonst vom letzten Training
   const same = S.log[date]?.[x.n];
@@ -136,51 +140,57 @@ function lastKg(date, x, s) {  // Vorschlag: Gewicht des vorigen Satzes, sonst v
 
 function renderToday() {
   const date = S.sel, k = ymd(date), d = dayPlan(date), c = cnt(date), h = $('hero');
-  h.style.setProperty('--c', col(d.k));
   const isToday = k === ymd(today()), gymOn = !!S.days[k];
-  let html = `<div class="hero-top"><div><p class="note" style="margin:0 0 4px">${isToday ? 'Heute, ' : ''}${DAYS[(date.getDay() + 6) % 7]} ${fmt(date)}</p><h2>${esc(d.t)}</h2></div>${d.x.length ? ring(c.t ? c.d / c.t : 0) : ''}</div>
-    <div class="mode" role="group" aria-label="Ort"><button data-mode="home" class="${gymOn ? '' : 'on'}">Zuhause</button><button data-mode="gym" class="${gymOn ? 'on' : ''}">Kraftraum</button></div>`;
-  if (!d.x.length) html += '<p class="rest-msg">Regeneration. Kein festes Training: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
+  let html = `<div class="day-head"><div><p>${isToday ? 'Heute · ' : ''}${DAYS[(date.getDay() + 6) % 7]} ${fmt(date)}</p><h2>${esc(d.t)}</h2></div>${d.x.length ? ring(c.t ? c.d / c.t : 0) : ''}</div>
+    <button class="toggle" data-mode="${gymOn ? 'home' : 'gym'}" aria-pressed="${gymOn}"><span class="sw"></span>Kraftraum-Tag</button>`;
+  if (!d.x.length) html += '<p class="rest-msg">Regeneration: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
+  else if (!c.d) html += '<p class="hint">Mit − + anpassen, mit ✓ abhaken.</p>';
+  else if (c.d === c.t) html += '<p class="hint ok">Alles erledigt für heute. Stark!</p>';
   d.x.forEach((x, e) => {
     const fk = k + '|' + x.n, dn = exDone(k, x);
     if (dn && !S.open[fk]) {  // erledigt: eingeklappt, zum Ansehen wieder aufklappbar
-      html += `<div class="ex fold" style="--c:${col(d.k)}"><button class="ex-sum" data-fold="${esc(fk)}" aria-expanded="false"><span class="okc">${chk}</span><span class="nm"><b>${esc(x.n)}</b><small>${esc(short(x, k) || 'erledigt')}</small></span><span class="chev" aria-hidden="true">▾</span></button></div>`;
+      html += `<div class="ex fold"><button class="ex-sum" data-fold="${esc(fk)}" aria-expanded="false"><span class="okc">${chk}</span><span class="nm"><b>${esc(x.n)}</b><small>${esc(short(x, k) || 'erledigt')}</small></span><span class="chev">${chev(false)}</span></button></div>`;
       return;
     }
-    html += `<div class="ex${dn ? ' open' : ''}" style="--c:${col(d.k)}"><div class="ex-h"><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}</p>${x.ty === 'sally' ? (SONG_OK ? '<span class="song">♪ Lied startet mit dem Timer</span>' : `<a class="song" href="${SALLY_URL}" target="_blank" rel="noopener">♪ Lied öffnen</a>`) : ''}${dn ? `<button class="btn2 ex-close" data-fold="${esc(fk)}" aria-expanded="true">Einklappen ▴</button>` : ''}</div>`;
+    const song = x.ty === 'sally' ? (SONG_OK ? ' · ♪ mit Lied' : ` · <a href="${SALLY_URL}" target="_blank" rel="noopener">Lied</a>`) : '';
+    const kg = x.kg ? exKg(k, x, e) : null;
+    html += `<div class="ex"><div class="ex-h"><div><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}${song}</p></div>
+      ${x.kg ? `<div class="kg"><button data-kgx="${e}|-1" aria-label="leichter">−</button><output aria-label="Gewicht">${kg != null ? de(kg, kg % 1 ? 1 : 0) + ' kg' : '– kg'}</output><button data-kgx="${e}|1" aria-label="schwerer">+</button></div>` : ''}
+      ${dn ? `<button class="ex-close" data-fold="${esc(fk)}" aria-expanded="true" aria-label="Einklappen" title="Einklappen">${chev(true)}</button>` : ''}</div>`;
     if (x.ty === 'cardio') {
       const v = val(k, x, 0) || {}, src = merged(sourcesFor(k));
-      html += `<div class="cardio" data-e="${e}"><label class="f">Minuten<input type="number" inputmode="numeric" data-c="min" value="${esc(v.min ?? '')}" placeholder="${x.sets[0]}"></label><label class="f">Meter<input type="number" inputmode="numeric" data-c="m" value="${esc(v.m ?? '')}" placeholder="z. B. 6500"></label><label class="f">Ø Puls<input type="number" inputmode="numeric" data-c="hf" value="${esc(v.hf ?? '')}" placeholder="bpm"></label><button class="tmr" data-t="${e}" data-s="0" title="Timer" aria-label="Timer">${clk}</button><button class="chk${v.done ? ' on' : ''}" data-cd="${e}" aria-pressed="${!!v.done}" aria-label="Einheit erledigt">${chk}</button></div>`;
-      if (v.src) html += `<div class="src"><span><strong>Übernommen</strong> (${v.src.replace('rower', 'Rudergerät').replace('garmin', 'Garmin').replace('+', ' + ')})${v.spm ? ' · ' + de(v.spm) + ' Schläge/min' : ''}${v.watt ? ' · Ø ' + de(v.watt) + ' W' : ''}</span></div>`;
-      else if (src) html += `<div class="src"><span><strong>${src.src.includes('rower') ? 'Rudergerät' : 'Garmin'}${src.src.includes('+') ? ' + Garmin' : ''}:</strong> ${src.min} min${src.m ? ' · ' + de(src.m) + ' m' : ''}${src.hf ? ' · ' + src.hf + ' bpm' : ''}</span><button class="btn2" data-g="${e}">Übernehmen</button></div>`;
+      html += `<div class="cardio" data-e="${e}"><label class="u"><input type="number" inputmode="numeric" data-c="min" value="${esc(v.min ?? '')}" placeholder="${x.sets[0]}" aria-label="Minuten"><span>min</span></label><label class="u"><input type="number" inputmode="numeric" data-c="m" value="${esc(v.m ?? '')}" placeholder="–" aria-label="Meter"><span>m</span></label><label class="u"><input type="number" inputmode="numeric" data-c="hf" value="${esc(v.hf ?? '')}" placeholder="–" aria-label="Durchschnittspuls"><span>bpm</span></label>
+        <div class="ca"><button class="tmr" data-t="${e}" data-s="0" aria-label="Timer starten" title="Timer starten">${clk}</button><button class="chk${v.done ? ' on' : ''}" data-cd="${e}" aria-pressed="${!!v.done}" aria-label="Einheit erledigt">${chk}</button></div></div>`;
+      const nm = s => s.replace('rower', 'Rudergerät').replace('garmin', 'Uhr').replace('+', ' + ');
+      if (v.src) html += `<div class="src">Übernommen von ${nm(v.src)}${v.spm ? ' · ' + de(v.spm) + ' Schläge/min' : ''}${v.watt ? ' · Ø ' + de(v.watt) + ' W' : ''}</div>`;
+      else if (src) html += `<div class="src"><span>${nm(src.src)}: ${src.min} min${src.m ? ' · ' + de(src.m) + ' m' : ''}${src.hf ? ' · ' + src.hf + ' bpm' : ''}</span><button class="btn3 sm" data-g="${e}">Werte übernehmen</button></div>`;
     } else x.sets.forEach((t, s) => { html += setRow(d, k, x, e, s, t); });
     html += '</div>';
   });
   h.innerHTML = html;
   const mon = mondayOf(date);
   $('strip').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), q = dayPlan(dd), kk = cnt(dd); const cl = !q.x.length ? 'rest' : kk.d === kk.t ? 'full' : kk.d ? 'part' : ''; const tk = ymd(dd) === ymd(today());
-    return `<button class="${ymd(dd) === k ? 'on' : ''} ${tk ? 'td' : ''}" data-i="${ymd(dd)}">${tk ? 'Heute' : n.slice(0, 2)}<i class="${cl}"></i></button>`; }).join('');
+    return `<button class="${ymd(dd) === k ? 'on' : ''} ${tk ? 'td' : ''}" data-i="${ymd(dd)}" aria-label="${n}${tk ? ', heute' : ''}">${n.slice(0, 2)}<i class="${cl}"></i></button>`; }).join('');
   const wd = DAYS.map((_, i) => addDays(mon, i)), tr = wd.filter(x => dayPlan(x).x.length).length, ses = wd.filter(x => { const q = cnt(x); return q.t && q.d === q.t; }).length;
-  $('wkmini').innerHTML = `<h3>${ymd(mon) === ymd(mondayOf(today())) ? 'Diese Woche' : 'Woche ' + kw(mon)}</h3><p style="margin:0;color:var(--mu)"><strong style="font-family:'Barlow Condensed';font-size:34px;color:var(--ac)">${ses} / ${tr}</strong> Einheiten erledigt</p><p class="note" style="margin:6px 0 0">Serie: ${streak()} ${streak() === 1 ? 'Woche' : 'Wochen'} in Folge mit mindestens 4 Einheiten.</p>`;
   let n = addDays(today(), 1), guard = 0; while (!dayPlan(n).x.length && guard++ < 7) n = addDays(n, 1);
-  const np = dayPlan(n);
-  $('next').innerHTML = `<h3>Als Nächstes: ${DAYS[(n.getDay() + 6) % 7]}</h3><p class="note" style="margin:0 0 6px">${esc(np.t)}</p><ul>${np.x.map(x => `<li>${esc(x.n)}: ${esc(setLine(x))}</li>`).join('')}</ul>`;
+  $('wkmini').innerHTML = `<span>${ymd(mon) === ymd(mondayOf(today())) ? 'Diese Woche' : 'Woche ' + kw(mon)}: <b>${ses} von ${tr}</b> Einheiten</span><span>Als Nächstes: <b>${DAYS[(n.getDay() + 6) % 7]}</b> · ${esc(dayPlan(n).t)}</span>`;
 }
 
 /* ---------- Woche ---------- */
-function short(x, date) {
+function short(x, date) {  // kurze Zusammenfassung für eingeklappte Übungen, z. B. „3 × 10 Wdh. · 5 kg“
   const l = L(date, x); if (!l) return '';
-  if (x.ty === 'cardio') { const v = l.v[0]; return v ? (v.m ? de(v.m) + ' m' : v.min + ' min') : ''; }
-  if (x.ty === 'sally') return l.v[0] != null ? mmss(num(l.v[0])) : '';
-  return l.v.map(a => a == null ? '–' : num(a) + (x.ty === 'sec' ? 's' : '') + (a && typeof a === 'object' && a.kg != null ? '@' + de(a.kg, a.kg % 1 ? 1 : 0) : '')).join(' / ');
+  if (x.ty === 'cardio') { const v = l.v[0]; return v ? [v.min && v.min + ' min', v.m && de(v.m) + ' m', v.hf && v.hf + ' bpm'].filter(Boolean).join(' · ') : ''; }
+  if (x.ty === 'sally') return l.v[0] != null ? mmss(num(l.v[0])) + ' durchgehalten' : '';
+  const vs = l.v.filter(a => a != null), n = vs.map(num), u = x.ty === 'reps' ? ' Wdh.' : x.ty === 'dist' ? ' m' : ' s';
+  const kg = vs.map(a => a && typeof a === 'object' ? a.kg : null).find(k => k != null);
+  return (new Set(n).size === 1 ? n.length + ' × ' + n[0] : n.join(' / ')) + u + (kg != null ? ' · ' + de(kg, kg % 1 ? 1 : 0) + ' kg' : '');
 }
 function renderWeek() {
   const mon = wkStart(), last = addDays(mon, 6), cur = S.wk === 0;
   $('wk-title').textContent = cur ? 'Diese Woche' : 'Woche ' + kw(mon);
   $('wk-range').textContent = fmt(mon) + ' – ' + fmt(last) + last.getFullYear() + (S.weeks[ymd(mon)] ? ' · mit Änderungen nur für diese Woche' : '');
-  $('week').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), d = dayPlan(dd), c = cnt(dd), k = ymd(dd), td = k === ymd(today());
-    return `<button class="day${td ? ' td' : ''}${d.x.length ? '' : ' rest'}" data-day="${k}" style="--c:${col(d.k)}"><div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline"><h3>${n}</h3><small>${fmt(dd)}</small></div><span class="pill">${esc(d.t)}</span>${d.special ? '<span class="ovr">nur an diesem Tag</span>' : ''}
-    ${d.x.length ? `<ul>${d.x.map(x => `<li>${esc(x.n)}<span>${esc(setLine(x))}</span>${short(x, k) ? `<em>${esc(short(x, k))}</em>` : ''}</li>`).join('')}</ul><div class="prog"><span style="width:${c.t ? c.d / c.t * 100 : 0}%"></span></div>` : '<p class="rest-msg" style="font-size:14px">Kein festes Training</p>'}</button>`; }).join('');
+  $('week').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), d = dayPlan(dd), c = cnt(dd), k = ymd(dd), td = k === ymd(today()), full = c.t && c.d === c.t;
+    return `<button class="wrow${td ? ' td' : ''}${d.x.length ? '' : ' rest'}" data-day="${k}" style="--c:${col(d.k)}"><span class="bar"></span><span class="wd"><b>${n.slice(0, 2)}</b><small>${fmt(dd)}</small></span><span class="wt"><b>${esc(d.t)}</b>${d.x.length ? `<small>${esc(d.x.map(x => x.n).join(' · '))}</small>` : ''}</span><span class="ws${full ? ' ok' : ''}">${!d.x.length ? '' : full ? '✓' : c.d ? Math.round(c.d / c.t * 100) + ' %' : ''}</span><span class="go" aria-hidden="true">›</span></button>`; }).join('');
 }
 
 /* ---------- Verlauf ---------- */
@@ -214,13 +224,17 @@ function renderHistory() {
   const pl = series('Seitstütz', l => { const v = l.v.map(num).filter(a => a != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; });
   const sa = series('Bring Sally Up', l => num(l.v[0]));
   const ws = []; for (let w = -7; w <= 0; w++) ws.push({w, ...weekStats(w)});
-  const tot = ws.reduce((a, b) => a + b.ses, 0), last = a => a.length ? a[a.length - 1].v : null, first = a => a.length ? a[0].v : null;
-  $('kpis').innerHTML = [[streak() + ' Wo.', 'Serie', 'mind. 4 Einheiten pro Woche'], [tot, 'Einheiten', 'in 8 Wochen'],
-    [last(row) ? de(last(row)) + ' m' : '–', 'Rudern zuletzt', row.length > 1 ? (last(row) - first(row) >= 0 ? '+' : '') + de(last(row) - first(row)) + ' m seit Beginn' : ''],
-    [last(sa) != null ? mmss(last(sa)) : '–', 'Sally Up zuletzt', sa.length > 1 ? 'Start: ' + mmss(first(sa)) : '']]
-    .map(k => `<div class="card kpi"><strong>${k[0]}</strong><span>${k[1]}</span><small>${k[2]}</small></div>`).join('');
+  const tot = ws.reduce((a, b) => a + b.ses, 0), last = a => a.length ? a[a.length - 1].v : null, first = a => a.length ? a[0].v : null, sk = streak();
+  $('kpis').innerHTML = [[sk + ' ' + (sk === 1 ? 'Woche' : 'Wochen'), 'Serie (ab 4 pro Woche)'], [tot, 'Einheiten in 8 Wochen']]
+    .map(k => `<div class="stat"><strong>${k[0]}</strong><span>${k[1]}</span></div>`).join('');
   $('wbars').innerHTML = ws.map(x => `<div class="bar"><span>${x.w === 0 ? 'aktuell' : 'KW ' + kw(addDays(mondayOf(today()), 7 * x.w))}</span><div><span style="width:${x.tr ? x.ses / x.tr * 100 : 0}%"></span></div><b>${x.ses}/${x.tr}</b></div>`).join('');
-  line('c-row', row, 'm'); line('c-plank', pl, 's', 45); line('c-sally', sa, 't', 210);
+  const sel = S.hsel || 'row', diff = (a, f) => a.length > 1 ? ' · ' + (last(a) - first(a) >= 0 ? '+' : '−') + f(Math.abs(last(a) - first(a))) + ' seit Beginn' : '';
+  const cfg = {row: [row, 'm', null, row.length ? 'Meter pro Einheit · zuletzt ' + de(last(row)) + ' m' + diff(row, v => de(v) + ' m') : 'Meter pro Einheit'],
+    plank: [pl, 's', 45, 'Ø Sekunden pro Satz · Ziel 45 s'],
+    sally: [sa, 't', 210, sa.length ? 'Durchgehalten · zuletzt ' + mmss(last(sa)) + ' · Ziel 3:30' : 'Durchgehalten · Ziel 3:30']}[sel];
+  document.querySelectorAll('#hsel button').forEach(b => b.classList.toggle('on', b.dataset.h === sel));
+  $('hcap').textContent = cfg[3];
+  line('c-hist', cfg[0], cfg[1], cfg[2]);
 }
 
 /* ---------- Garmin ---------- */
@@ -228,63 +242,70 @@ function cols(id, arr, goal, fmtv) {
   const el = $(id), vals = arr.map(a => a.v).filter(v => v != null);
   if (!vals.length) { el.innerHTML = '<p class="empty">Noch keine Daten</p>'; return; }
   const max = Math.max(...vals, goal || 0) * 1.05;
-  el.innerHTML = (goal ? `<span class="goal" style="bottom:calc(18px + (100% - 36px) * ${goal / max})"></span>` : '') + arr.map(a => `<div title="${fmt(a.d)}: ${a.v == null ? 'keine Daten' : fmtv(a.v)}"><i class="${goal ? (a.v >= goal ? 'hit' : 'lo') : ''}" style="height:calc((100% - 18px) * ${(a.v || 0) / max})"></i>${'MDMDFSS'[(a.d.getDay() + 6) % 7]}</div>`).join('');
+  el.innerHTML = (goal ? `<span class="goal" style="bottom:calc(18px + (100% - 30px) * ${goal / max})"></span>` : '') + arr.map(a => `<div title="${fmt(a.d)}: ${a.v == null ? 'keine Daten' : fmtv(a.v)}"><i class="${!goal || a.v >= goal ? 'hit' : ''}" style="height:calc((100% - 18px) * ${(a.v || 0) / max})"></i>${'MDMDFSS'[(a.d.getDay() + 6) % 7]}</div>`).join('');
 }
 function renderGarmin() {
   const st = S.gstatus || {}, g = S.garmin || {dailies: [], activities: []};
-  $('g-sync').textContent = !st.configured ? 'Noch nicht verbunden' : st.error ? 'Letzter Abruf fehlgeschlagen: ' + st.error : st.last_ok ? 'Zuletzt abgerufen ' + new Date(st.last_ok).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) + ' Uhr · automatisch alle ' + st.interval_minutes + ' min' : 'Erster Abruf läuft gleich';
+  $('g-sync').textContent = !st.configured ? 'Noch nicht verbunden' : st.error ? 'Abruf fehlgeschlagen: ' + st.error : st.last_ok ? 'Aktualisiert ' + new Date(st.last_ok).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) + ' Uhr' : 'Erster Abruf läuft gleich';
   $('g-now').classList.toggle('hidden', !st.configured);
-  const fmtD = x => fmt(parse(x)) + parse(x).getFullYear();
-  $('g-keyinfo').innerHTML = !st.configured ? 'Noch kein Schlüssel eingetragen. Füge ihn hier ein, die Daten werden danach sofort abgerufen.'
-    : (st.key_source === 'env' ? 'Schlüssel aus der .env-Datei. Ablaufdatum unbekannt: füge ihn hier ein, dann erinnert dich das Dashboard rechtzeitig.'
-    : `Schlüssel ${esc(st.key_hint || '')} gültig bis <b>${fmtD(st.expires_on)}</b> (noch ${st.days_left} Tage). Kurz vorher erscheint hier und oben ein Hinweis.`);
+  const fmtD = x => fmt(parse(x)) + parse(x).getFullYear(), bad = st.configured && st.error && /Schlüssel/.test(st.error);
+  $('g-keyshort').textContent = !st.configured ? 'nicht verbunden' : bad ? 'Schlüssel ungültig' : st.key_source === 'env' ? 'Schlüssel aus .env' : `gültig bis ${fmtD(st.expires_on)}`;
+  $('g-keyinfo').textContent = !st.configured ? 'Schlüssel einfügen, danach werden die Daten sofort abgerufen.'
+    : st.key_source === 'env' ? 'Füge den Schlüssel hier ein, dann erinnert dich die Seite vor dem Ablauf.'
+    : `Schlüssel ${st.key_hint || ''}, noch ${st.days_left} Tage gültig. 14 Tage vorher erscheint ein Hinweis. Neuen Schlüssel einfach hier einfügen.`;
+  const need = !st.configured || st.remind || bad;
+  $('g-key').classList.toggle('warn', !!(st.remind || bad));
+  if (S.gkeyFor !== String(need)) { $('g-key').open = !!need; S.gkeyFor = String(need); }
   const empty = !st.configured && !g.dailies.length;
   $('g-body').classList.toggle('hidden', empty);
   if (empty) return;
   const byDay = {}; g.dailies.forEach(d => byDay[d.day] = d);
   const t = today(), days = n => Array.from({length: n}, (_, i) => addDays(t, i - n + 1));
   const lastWith = f => { for (let i = 0; i < 7; i++) { const d = byDay[ymd(addDays(t, -i))]; if (d && f(d) != null) return d; } return null; };
-  const rhr = lastWith(d => d.resting_hr), sl = lastWith(d => d.sleep_s), stp = byDay[ymd(t)], bb = lastWith(d => d.bb_max);
+  const rhr = lastWith(d => d.resting_hr), sl = lastWith(d => d.sleep_s), stp = byDay[ymd(t)];
   const wk = (g.activities || []).filter(a => parse(a.day) >= mondayOf(t)), mins = Math.round(wk.reduce((s, a) => s + (a.duration_s || 0), 0) / 60);
-  $('g-kpis').innerHTML = [[rhr ? rhr.resting_hr + ' bpm' : '–', 'Ruhepuls', rhr ? fmt(parse(rhr.day)) : ''],
-    [sl ? de(sl.sleep_s / 3600, 1) + ' h' : '–', 'Schlaf', sl ? (sl.sleep_score ? 'Score ' + sl.sleep_score : '') + (sl.deep_s ? ' · Tief ' + de(sl.deep_s / 3600, 1) + ' h' : '') : ''],
-    [stp?.steps != null ? de(stp.steps) : '–', 'Schritte heute', stp?.steps_goal ? 'Ziel ' + de(stp.steps_goal) : ''],
-    [mins + ' min', 'Aktiv (Woche)', wk.length + ' Aktivitäten' + (bb ? ' · Body Battery max. ' + bb.bb_max : '')]]
-    .map(k => `<div class="card kpi"><strong>${k[0]}</strong><span>${k[1]}</span><small>${esc(k[2])}</small></div>`).join('');
-  line('g-rhr', days(28).map(d => ({d: ymd(d), v: byDay[ymd(d)]?.resting_hr})).filter(p => p.v != null), 'bpm');
-  cols('g-sleep', days(14).map(d => ({d, v: byDay[ymd(d)]?.sleep_s != null ? byDay[ymd(d)].sleep_s / 3600 : null})), 7, v => de(v, 1) + ' h');
-  const goal = stp?.steps_goal || lastWith(d => d.steps_goal)?.steps_goal || 8000;
-  cols('g-steps', days(14).map(d => ({d, v: byDay[ymd(d)]?.steps ?? null})), goal, v => de(v) + ' Schritte');
-  const weeks = [-3, -2, -1, 0].map(w => { const m = addDays(mondayOf(t), 7 * w); let mo = 0, vi = 0; for (let i = 0; i < 7; i++) { const d = byDay[ymd(addDays(m, i))]; if (d) { mo += d.im_moderate || 0; vi += d.im_vigorous || 0; } } return {w, m, mo, vi}; });
-  const imax = Math.max(150, ...weeks.map(w => w.mo + 2 * w.vi));
-  $('g-im').innerHTML = weeks.map(w => `<div class="bar"><span>${w.w === 0 ? 'aktuell' : 'KW ' + kw(w.m)}</span><div class="zone"><span style="width:${w.mo / imax * 100}%;background:#2dd4bf" title="mäßig: ${w.mo} min"></span><span style="width:${2 * w.vi / imax * 100}%;background:#4ade80" title="hoch: ${w.vi} min (×2)"></span></div><b>${w.mo + 2 * w.vi}′</b></div>`).join('') + '<div class="zl"><span style="--z:#2dd4bf">mäßig</span><span style="--z:#4ade80">hoch (×2)</span></div>';
-  const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28));
-  $('g-acts').innerHTML = acts.length ? '<thead><tr><th>Datum</th><th>Aktivität</th><th class="n">Dauer</th><th class="n">Distanz</th><th class="n">Ø Puls</th><th>Im Plan</th></tr></thead><tbody>' + acts.map(a => { const dd = parse(a.day), p = dayPlan(dd);
-    const match = a.rowing ? p.x.find(x => x.ty === 'cardio') : /strength|training|fitness/.test(a.type || '') && p.k !== 'r' ? {n: p.t} : null;
-    return `<tr><td>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)}, ${fmt(dd)}</td><td>${esc(a.name || a.type)}</td><td class="n">${Math.round((a.duration_s || 0) / 60)} min</td><td class="n${a.distance_m ? '' : ' e'}">${a.distance_m ? de(a.distance_m / 1000, 2) + ' km' : '–'}</td><td class="n${a.avg_hr ? '' : ' e'}">${a.avg_hr ? Math.round(a.avg_hr) + ' bpm' : '–'}</td><td>${match ? '<span class="pill" style="--c:var(--ac)">' + esc(match.n) + '</span>' : '<span style="color:var(--sub)">zusätzlich</span>'}</td></tr>`; }).join('') + '</tbody>' : '<tbody><tr><td class="empty">Noch keine Aktivitäten abgerufen.</td></tr></tbody>';
+  $('g-kpis').innerHTML = [[sl ? de(sl.sleep_s / 3600, 1) + ' h' : '–', 'Schlaf'], [stp?.steps != null ? de(stp.steps) : '–', 'Schritte heute'],
+    [rhr ? rhr.resting_hr + ' bpm' : '–', 'Ruhepuls'], [mins + ' min', 'Aktiv diese Woche']]
+    .map(k => `<div class="stat"><strong>${k[0]}</strong><span>${k[1]}</span></div>`).join('');
+  const sel = S.gsel || 'sleep', goal = stp?.steps_goal || lastWith(d => d.steps_goal)?.steps_goal || 8000;
+  document.querySelectorAll('#gsel button').forEach(b => b.classList.toggle('on', b.dataset.g2 === sel));
+  $('g-line').classList.toggle('hidden', sel !== 'rhr'); $('g-cols').classList.toggle('hidden', sel === 'rhr');
+  if (sel === 'rhr') { $('gcap').textContent = 'Schläge pro Minute · letzte 28 Tage'; line('g-rhr', days(28).map(d => ({d: ymd(d), v: byDay[ymd(d)]?.resting_hr})).filter(p => p.v != null), 'bpm'); }
+  else if (sel === 'sleep') { $('gcap').textContent = 'Stunden pro Nacht · 14 Tage · Linie = 7 h'; cols('g-cols', days(14).map(d => ({d, v: byDay[ymd(d)]?.sleep_s != null ? byDay[ymd(d)].sleep_s / 3600 : null})), 7, v => de(v, 1) + ' h'); }
+  else { $('gcap').textContent = 'Pro Tag · 14 Tage · Linie = Ziel ' + de(goal); cols('g-cols', days(14).map(d => ({d, v: byDay[ymd(d)]?.steps ?? null})), goal, v => de(v) + ' Schritte'); }
+  const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28)), show = S.gall ? acts : acts.slice(0, 5);
+  $('g-acts').innerHTML = show.length ? show.map(a => { const dd = parse(a.day), p = dayPlan(dd);
+    const match = a.rowing ? p.x.some(x => x.ty === 'cardio') : /strength|training|fitness/.test(a.type || '') && p.k !== 'r';
+    return `<div class="act"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${match ? '<span class="pl">im Plan</span>' : ''}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
+  $('g-more').classList.toggle('hidden', acts.length <= 5); $('g-more').textContent = S.gall ? 'Weniger anzeigen' : 'Alle ' + acts.length + ' anzeigen';
 }
 
 /* ---------- Plan ---------- */
 const GYM = 7;  // Eintrag "Kraftraum" in der Tagesliste
 function edTarget() { if (S.edSel === GYM) return S.gym; const p = S.scope === 'week' ? (S.weeks[ymd(wkStart(0))] || S.base) : S.base; return p.days[S.edSel]; }
 function renderPlan() {
-  document.querySelectorAll('#scope button').forEach(b => b.classList.toggle('on', b.dataset.s === S.scope));
-  const wk = ymd(wkStart(0)), p = S.scope === 'week' ? (S.weeks[wk] || S.base) : S.base;
-  $('scope-info').innerHTML = S.edSel === GYM ? 'Vorlage für Kraftraum-Tage (in „Heute“ umschalten)' : S.scope === 'week' ? `Woche ${fmt(wkStart(0))}–${fmt(addDays(wkStart(0), 6))}${S.weeks[wk] ? ' · <button class="btn2" id="drop" style="min-height:36px;padding:4px 10px">Wochenänderungen verwerfen</button>' : ''}` : 'ab sofort für alle Wochen';
-  $('scope').classList.toggle('hidden', S.edSel === GYM);
-  $('dlist').innerHTML = p.days.map((q, i) => `<button class="${i === S.edSel ? 'on' : ''}" data-ei="${i}" style="--c:${col(q.k)}"><span>${DAYS[i]}</span><small>${esc(q.t)}</small></button>`).join('') + `<button class="${S.edSel === GYM ? 'on' : ''}" data-ei="${GYM}" style="--c:var(--o)"><span>Kraftraum</span><small>Vorlage</small></button>`;
-  const d = S.edSel === GYM ? S.gym : p.days[S.edSel];
-  $('editor').innerHTML = `<h2 style="font-size:30px;margin-bottom:14px">${S.edSel === GYM ? 'Kraftraum' : DAYS[S.edSel]}</h2>
-  <div class="frow"><label class="f">Bezeichnung<input type="text" id="e-t" value="${esc(d.t)}" maxlength="60"></label><label class="f">Art (Farbe)<select id="e-k">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === d.k ? ' selected' : ''}>${v.l}</option>`).join('')}</select></label></div>
-  ${d.x.map((x, e) => `<div class="erow" data-e="${e}"><button type="button" class="drag" data-drag="${e}" aria-label="${esc(x.n)} verschieben (ziehen oder Pfeiltasten)" title="Ziehen zum Verschieben">⠿</button><label class="f">Übung<input type="text" data-f="n" value="${esc(x.n)}" maxlength="100"></label>
-   <label class="f">Typ<select data-f="ty">${Object.entries(TY).map(([k, v]) => `<option value="${k}"${k === x.ty ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-   <label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
-   <label class="f">ab<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="–" title="Untergrenze, z. B. 30 bei 30–45 s"></label>
-   <label class="f">Hinweis<input type="text" data-f="note" value="${esc(x.note || '')}" placeholder="pro Seite …" maxlength="200"></label>
-   <label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> kg</label>
-   <button class="x" data-del="${e}" aria-label="Übung entfernen">×</button></div>`).join('') || '<p class="rest-msg">Keine Übungen, der Tag gilt als Regeneration.</p>'}
-  <p class="note" style="margin:10px 0 0">Reihenfolge: Übung am Griff ⠿ ziehen. Ziel je Satz: ein Wert pro Satz, z. B. „12 / 10 / 8“. „ab“ ist die Untergrenze eines Bereichs (10–12 Wdh., 30–45 s). „kg“ fragt bei jedem Satz das Gewicht ab.</p>
-  <div class="acts"><button class="btn" id="add">+ Übung</button>${S.edSel === GYM ? '' : `<label class="f" style="display:flex;gap:8px;align-items:center">Tag tauschen mit <select id="sw" style="width:auto">${DAYS.map((n, i) => i === S.edSel ? '' : `<option value="${i}">${n}</option>`).join('')}</select></label><button class="btn2" id="dosw">Tauschen</button><button class="btn2" id="reset">Standardplan</button>`}</div>`;
+  const wk = ymd(wkStart(0)), p = S.scope === 'week' ? (S.weeks[wk] || S.base) : S.base, gym = S.edSel === GYM;
+  $('dlist').innerHTML = p.days.map((q, i) => `<button class="${i === S.edSel ? 'on' : ''}" data-ei="${i}" style="--c:${col(q.k)}" aria-label="${DAYS[i]}">${DAYS[i].slice(0, 2)}</button>`).join('') + `<button class="${gym ? 'on' : ''}" data-ei="${GYM}" style="--c:var(--o)">Kraftraum</button>`;
+  const d = gym ? S.gym : p.days[S.edSel];
+  const info = (gym ? 'Vorlage für Kraftraum-Tage, in „Heute“ per Schalter.' : S.scope === 'week' ? `Gilt nur ${fmt(wkStart(0))}–${fmt(addDays(wkStart(0), 6))}${S.weeks[wk] ? ' · <button class="linkbtn" id="drop">Änderungen verwerfen</button>' : ''}` : 'Gilt ab sofort für alle Wochen.');
+  const erow = (x, e) => { const open = S.edOpen === e;
+    return `<div class="erow" data-e="${e}"><button type="button" class="drag" data-drag="${e}" aria-label="${esc(x.n)} verschieben (ziehen oder Pfeiltasten)" title="Ziehen zum Verschieben">⠿</button><div>
+    <button class="esum" data-edit="${e}" aria-expanded="${open}" aria-label="${esc(x.n)} bearbeiten"><span><b>${esc(x.n)}</b><small>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}${x.kg ? ' · mit kg' : ''}</small></span><i class="chev">${chev(open)}</i></button>
+    ${open ? `<div class="efields"><label class="f full">Übung<input type="text" data-f="n" value="${esc(x.n)}" maxlength="100"></label>
+     <label class="f">Typ<select data-f="ty">${Object.entries(TY).map(([k, v]) => `<option value="${k}"${k === x.ty ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+     <label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
+     <label class="f">Untergrenze<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="z. B. 30 bei 30–45 s"></label>
+     <label class="f">Hinweis<input type="text" data-f="note" value="${esc(x.note || '')}" placeholder="z. B. pro Seite" maxlength="200"></label>
+     <label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> Gewicht erfassen</label>
+     <button class="del" data-del="${e}">Entfernen</button></div>` : ''}</div></div>`; };
+  $('editor').innerHTML = `<div class="ed-head"><h3>${gym ? 'Kraftraum' : DAYS[S.edSel]}</h3>${gym ? '' : `<div class="seg sm" id="scope"><button data-s="perm" class="${S.scope === 'perm' ? 'on' : ''}">dauerhaft</button><button data-s="week" class="${S.scope === 'week' ? 'on' : ''}">nur diese Woche</button></div>`}</div>
+  <p class="ed-info">${info}</p>
+  <div class="exlist">${d.x.map(erow).join('') || '<p class="rest-msg">Keine Übungen, der Tag gilt als Regeneration.</p>'}</div>
+  <div class="ed-foot"><button class="btn3" id="add">+ Übung</button></div>
+  <details class="dayopts"${S.dayopts ? ' open' : ''}><summary>Tag-Einstellungen</summary><div class="grid">
+    <label class="f">Bezeichnung<input type="text" id="e-t" value="${esc(d.t)}" maxlength="60"></label><label class="f">Art (Farbe)<select id="e-k">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${k === d.k ? ' selected' : ''}>${v.l}</option>`).join('')}</select></label>
+    ${gym ? '' : `<label class="f">Tag tauschen mit<select id="sw">${DAYS.map((n, i) => i === S.edSel ? '' : `<option value="${i}">${n}</option>`).join('')}</select></label><div class="acts" style="align-items:end"><button class="btn3" id="dosw">Tauschen</button><button class="btn3" id="reset">Standardplan</button></div>`}
+  </div></details>`;
 }
 async function savePlan() {
   if (S.edSel === GYM) { await safe(api('PUT', '/plan/gym', S.gym)); return; }
@@ -293,7 +314,7 @@ async function savePlan() {
 }
 async function moveEx(from, to) {  // Reihenfolge der Übungen ändern
   const q = editable(); if (to < 0 || to >= q.x.length || from === to) return;
-  const [x] = q.x.splice(from, 1); q.x.splice(to, 0, x); renderAll(); await savePlan();
+  const [x] = q.x.splice(from, 1); q.x.splice(to, 0, x); S.edOpen = null; renderAll(); await savePlan();
 }
 /* Drag and Drop per Zeiger (Maus und Finger) */
 let DRAG = null;
@@ -332,8 +353,7 @@ function renderBanner() {
   const expired = st.days_left != null && st.days_left < 0;
   b.classList.toggle('hidden', !(st.remind || bad));
   b.classList.toggle('bad', !!(bad || expired));
-  if (bad || expired) b.innerHTML = '<b>Garmin-Schlüssel abgelaufen oder ungültig.</b> Neuen Schlüssel in Garmin Connect erzeugen und im Tab „Garmin“ einfügen.';
-  else if (st.remind) b.innerHTML = `<b>Garmin-Schlüssel läuft in ${st.days_left} ${st.days_left === 1 ? 'Tag' : 'Tagen'} ab.</b> Jetzt einen neuen erzeugen und im Tab „Garmin“ einfügen.`;
+  b.textContent = bad || expired ? 'Garmin-Schlüssel abgelaufen, neuen einfügen' : st.remind ? `Garmin-Schlüssel läuft in ${st.days_left} ${st.days_left === 1 ? 'Tag' : 'Tagen'} ab` : '';
 }
 // Zahl und Einheit nicht trennen (z. B. „1,7 h“), damit nichts einzeln umbricht
 function keepUnits(root) {
@@ -371,7 +391,7 @@ function finish(full) {
   if (full) beep(1100, 400);
   if (t.el > 0 || full) {
     if (t.x.ty === 'cardio') { const v = Object.assign({}, val(t.date, t.x, 0) || {}); v.min = Math.round(t.el / 60) || v.min; if (full) v.done = true; putLog(t.date, t.x, 0, v); }
-    else { const old = val(t.date, t.x, t.s); putLog(t.date, t.x, t.s, old && typeof old === 'object' ? {...old, v: t.el} : t.x.kg ? {v: t.el, kg: lastKg(t.date, t.x, t.s)} : t.el); }
+    else { const old = val(t.date, t.x, t.s); putLog(t.date, t.x, t.s, old && typeof old === 'object' ? {...old, v: t.el} : t.x.kg ? {v: t.el, kg: exKg(t.date, t.x, t.e)} : t.el); }
     toast(full ? 'Geschafft!' : 'Eingetragen: ' + mmss(t.el));
   }
 }
@@ -390,9 +410,9 @@ document.addEventListener('click', async ev => {
   if (b.dataset.st) { const [e, s, dir] = b.dataset.st.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s, v = val(date, x, s);
     const cur = num(v) ?? S.draft[k] ?? x.sets[s], nv = Math.max(0, cur + dir * stepOf(x));
     if (v != null) putLog(date, x, s, typeof v === 'object' ? {...v, v: nv} : nv); else { S.draft[k] = nv; renderToday(); } return; }
-  if (b.dataset.kg) { const [e, s, dir] = b.dataset.kg.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s, v = val(date, x, s);
-    const cur = (v && typeof v === 'object' ? v.kg : null) ?? S.draft[k + '|kg'] ?? lastKg(date, x, s) ?? 0, nv = Math.max(0, Math.round((cur + dir * 2.5) * 10) / 10);
-    if (v != null) putLog(date, x, s, {v: num(v), kg: nv}); else { S.draft[k + '|kg'] = nv; renderToday(); } return; }
+  if (b.dataset.kgx) { const [e, dir] = b.dataset.kgx.split('|').map(Number), x = d.x[e], cur = exKg(date, x, e) ?? 0, nv = Math.max(0, Math.round((cur + dir * 2.5) * 10) / 10);
+    S.draft[date + '|' + e + '|kg'] = nv; const l = L(date, x);
+    if (l && l.v.some(v => v != null)) { l.v = l.v.map(v => v == null ? v : {v: num(v), kg: nv}); putLog(date, x, 0, l.v[0]); } else renderToday(); return; }
   if (b.dataset.fold) { const f = b.dataset.fold; if (S.open[f]) delete S.open[f]; else S.open[f] = true; renderToday(); return; }
   if (b.dataset.cd != null) { const x = d.x[+b.dataset.cd], v = Object.assign({}, val(date, x, 0) || {});
     if (v.done) delete v.done; else { v.done = true; if (v.min == null) v.min = x.sets[0]; delete S.open[date + '|' + x.n]; }
@@ -400,7 +420,7 @@ document.addEventListener('click', async ev => {
   if (b.dataset.ck) { const [e, s] = b.dataset.ck.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s;
     delete S.open[date + '|' + x.n];  // letzter Satz abgehakt → Übung klappt ein
     if (val(date, x, s) != null) putLog(date, x, s, null);
-    else { const v = S.draft[k] ?? x.sets[s]; putLog(date, x, s, x.kg ? {v, kg: S.draft[k + '|kg'] ?? lastKg(date, x, s)} : v); }
+    else { const v = S.draft[k] ?? x.sets[s]; putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v); }
     return; }
   if (b.dataset.t != null) { openTimer(+b.dataset.t, +b.dataset.s); return; }
   if (b.dataset.g != null) { const x = d.x[+b.dataset.g], m = merged(sourcesFor(date)); if (m) { putLog(date, x, 0, m); toast('Werte übernommen'); } return; }
@@ -410,9 +430,13 @@ document.addEventListener('click', async ev => {
   if (b.id === 'logout') { try { await api('POST', '/auth/logout'); } catch (e) {} showLogin(); return; }
   if (b.closest('#scope')) { S.scope = b.dataset.s; renderPlan(); return; }
   if (b.id === 'drop') { const k = ymd(wkStart(0)); delete S.weeks[k]; renderAll(); await safe(api('DELETE', '/plan/week/' + k)); toast('Wieder der normale Plan'); return; }
-  if (b.dataset.ei != null) { S.edSel = +b.dataset.ei; renderPlan(); return; }
-  if (b.id === 'add') { const q = editable(); q.x.push({n: 'Neue Übung', ty: 'reps', sets: [10, 10, 10], note: ''}); if (q.k === 'r') { q.k = 'k'; if (q.t === 'Regeneration') q.t = 'Training'; } renderAll(); await savePlan(); return; }
-  if (b.dataset.del != null) { editable().x.splice(+b.dataset.del, 1); renderAll(); await savePlan(); return; }
+  if (b.dataset.ei != null) { S.edSel = +b.dataset.ei; S.edOpen = null; renderPlan(); return; }
+  if (b.dataset.edit != null) { const e = +b.dataset.edit; S.edOpen = S.edOpen === e ? null : e; renderPlan(); return; }
+  if (b.dataset.h) { S.hsel = b.dataset.h; renderHistory(); return; }
+  if (b.dataset.g2) { S.gsel = b.dataset.g2; renderGarmin(); return; }
+  if (b.id === 'g-more') { S.gall = !S.gall; renderGarmin(); return; }
+  if (b.id === 'add') { const q = editable(); q.x.push({n: 'Neue Übung', ty: 'reps', sets: [10, 10, 10], note: ''}); S.edOpen = q.x.length - 1; if (q.k === 'r') { q.k = 'k'; if (q.t === 'Regeneration') q.t = 'Training'; } renderAll(); await savePlan(); return; }
+  if (b.dataset.del != null) { editable().x.splice(+b.dataset.del, 1); S.edOpen = null; renderAll(); await savePlan(); return; }
   if (b.id === 'dosw') { editable(); const p = S.scope === 'week' ? S.weeks[ymd(wkStart(0))] : S.base, j = +$('sw').value; [p.days[S.edSel], p.days[j]] = [p.days[j], p.days[S.edSel]]; renderAll(); await savePlan(); toast(DAYS[S.edSel] + ' ⇄ ' + DAYS[j] + (S.scope === 'week' ? ' (nur diese Woche)' : '')); return; }
   if (b.id === 'reset') { if (S.scope === 'week') { const k = ymd(wkStart(0)); delete S.weeks[k]; await safe(api('DELETE', '/plan/week/' + k)); } else { S.base = await safe(api('POST', '/plan/reset')); } renderAll(); toast('Standardplan wiederhergestellt'); return; }
 });
@@ -432,6 +456,7 @@ document.addEventListener('change', async ev => {
   renderAll(); await savePlan();
 });
 document.addEventListener('keydown', ev => { if (T && ev.key === 'Escape') closeTimer(); });
+document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('dayopts')) S.dayopts = ev.target.open; }, true);
 
 /* ---------- Login & Start ---------- */
 function showLogin() { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('l-user').focus(); }
