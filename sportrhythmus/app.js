@@ -122,7 +122,7 @@ function setRow(d, date, x, e, s, t) {
   const kg = x.kg ? ((v && typeof v === 'object' ? v.kg : null) ?? S.draft[k + '|kg'] ?? lastKg(date, x, s)) : null;
   return `<div class="set${dn ? ' done' : ''}" style="--c:${col(d.k)}"><div class="lbl"><b>${x.ty === 'sally' ? 'Lauf' : 'Satz ' + (s + 1)}</b>Ziel ${x.ty === 'sally' ? '3:30' : (x.lo ? x.lo + '–' : '') + t}${low ? '<div class="below">unter Ziel</div>' : ''}</div>
    <div><div class="step"><button data-st="${e}|${s}|-1" aria-label="weniger">−</button><output>${showVal(x, cur)}</output><button data-st="${e}|${s}|1" aria-label="mehr">+</button></div>
-   ${x.kg ? `<div class="kgrow" style="margin-top:6px">Gewicht <div class="kg"><button data-kg="${e}|${s}|-1" aria-label="leichter">−</button><output>${kg != null ? de(kg, kg % 1 ? 1 : 0) + ' kg' : '– kg'}</output><button data-kg="${e}|${s}|1" aria-label="schwerer">+</button></div></div>` : ''}</div>
+   ${x.kg ? `<div class="kgrow" style="margin-top:6px"><span class="kgl">Gewicht</span> <div class="kg"><button data-kg="${e}|${s}|-1" aria-label="leichter">−</button><output>${kg != null ? de(kg, kg % 1 ? 1 : 0) + ' kg' : '– kg'}</output><button data-kg="${e}|${s}|1" aria-label="schwerer">+</button></div></div>` : ''}</div>
    ${x.ty === 'sec' || x.ty === 'sally' ? `<button class="tmr" data-t="${e}" data-s="${s}" aria-label="Timer">${clk}</button>` : '<span></span>'}
    <button class="chk" data-ck="${e}|${s}" aria-pressed="${dn}" aria-label="Satz erledigt">${chk}</button></div>`;
 }
@@ -161,7 +161,7 @@ function renderToday() {
   $('strip').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), q = dayPlan(dd), kk = cnt(dd); const cl = !q.x.length ? 'rest' : kk.d === kk.t ? 'full' : kk.d ? 'part' : ''; const tk = ymd(dd) === ymd(today());
     return `<button class="${ymd(dd) === k ? 'on' : ''} ${tk ? 'td' : ''}" data-i="${ymd(dd)}">${tk ? 'Heute' : n.slice(0, 2)}<i class="${cl}"></i></button>`; }).join('');
   const wd = DAYS.map((_, i) => addDays(mon, i)), tr = wd.filter(x => dayPlan(x).x.length).length, ses = wd.filter(x => { const q = cnt(x); return q.t && q.d === q.t; }).length;
-  $('wkmini').innerHTML = `<h3>${ymd(mon) === ymd(mondayOf(today())) ? 'Diese Woche' : 'Woche ' + kw(mon)}</h3><p style="margin:0;color:var(--mu)"><strong style="font-family:'Barlow Condensed';font-size:34px;color:var(--ac)">${ses} / ${tr}</strong> Einheiten erledigt</p><p class="note" style="margin:6px 0 0">Serie: ${streak()} Wochen in Folge mit mindestens 4 Einheiten.</p>`;
+  $('wkmini').innerHTML = `<h3>${ymd(mon) === ymd(mondayOf(today())) ? 'Diese Woche' : 'Woche ' + kw(mon)}</h3><p style="margin:0;color:var(--mu)"><strong style="font-family:'Barlow Condensed';font-size:34px;color:var(--ac)">${ses} / ${tr}</strong> Einheiten erledigt</p><p class="note" style="margin:6px 0 0">Serie: ${streak()} ${streak() === 1 ? 'Woche' : 'Wochen'} in Folge mit mindestens 4 Einheiten.</p>`;
   let n = addDays(today(), 1), guard = 0; while (!dayPlan(n).x.length && guard++ < 7) n = addDays(n, 1);
   const np = dayPlan(n);
   $('next').innerHTML = `<h3>Als Nächstes: ${DAYS[(n.getDay() + 6) % 7]}</h3><p class="note" style="margin:0 0 6px">${esc(np.t)}</p><ul>${np.x.map(x => `<li>${esc(x.n)}: ${esc(setLine(x))}</li>`).join('')}</ul>`;
@@ -219,7 +219,7 @@ function renderHistory() {
     [last(row) ? de(last(row)) + ' m' : '–', 'Rudern zuletzt', row.length > 1 ? (last(row) - first(row) >= 0 ? '+' : '') + de(last(row) - first(row)) + ' m seit Beginn' : ''],
     [last(sa) != null ? mmss(last(sa)) : '–', 'Sally Up zuletzt', sa.length > 1 ? 'Start: ' + mmss(first(sa)) : '']]
     .map(k => `<div class="card kpi"><strong>${k[0]}</strong><span>${k[1]}</span><small>${k[2]}</small></div>`).join('');
-  $('wbars').innerHTML = ws.map(x => `<div class="bar"><span>${x.w === 0 ? 'diese Woche' : 'KW ' + kw(addDays(mondayOf(today()), 7 * x.w))}</span><div><span style="width:${x.tr ? x.ses / x.tr * 100 : 0}%"></span></div><b>${x.ses}/${x.tr}</b></div>`).join('');
+  $('wbars').innerHTML = ws.map(x => `<div class="bar"><span>${x.w === 0 ? 'aktuell' : 'KW ' + kw(addDays(mondayOf(today()), 7 * x.w))}</span><div><span style="width:${x.tr ? x.ses / x.tr * 100 : 0}%"></span></div><b>${x.ses}/${x.tr}</b></div>`).join('');
   line('c-row', row, 'm'); line('c-plank', pl, 's', 45); line('c-sally', sa, 't', 210);
 }
 
@@ -249,7 +249,7 @@ function renderGarmin() {
   $('g-kpis').innerHTML = [[rhr ? rhr.resting_hr + ' bpm' : '–', 'Ruhepuls', rhr ? fmt(parse(rhr.day)) : ''],
     [sl ? de(sl.sleep_s / 3600, 1) + ' h' : '–', 'Schlaf', sl ? (sl.sleep_score ? 'Score ' + sl.sleep_score : '') + (sl.deep_s ? ' · Tief ' + de(sl.deep_s / 3600, 1) + ' h' : '') : ''],
     [stp?.steps != null ? de(stp.steps) : '–', 'Schritte heute', stp?.steps_goal ? 'Ziel ' + de(stp.steps_goal) : ''],
-    [mins + ' min', 'Aktiv diese Woche', wk.length + ' Aktivitäten' + (bb ? ' · Body Battery max. ' + bb.bb_max : '')]]
+    [mins + ' min', 'Aktiv (Woche)', wk.length + ' Aktivitäten' + (bb ? ' · Body Battery max. ' + bb.bb_max : '')]]
     .map(k => `<div class="card kpi"><strong>${k[0]}</strong><span>${k[1]}</span><small>${esc(k[2])}</small></div>`).join('');
   line('g-rhr', days(28).map(d => ({d: ymd(d), v: byDay[ymd(d)]?.resting_hr})).filter(p => p.v != null), 'bpm');
   cols('g-sleep', days(14).map(d => ({d, v: byDay[ymd(d)]?.sleep_s != null ? byDay[ymd(d)].sleep_s / 3600 : null})), 7, v => de(v, 1) + ' h');
@@ -257,11 +257,11 @@ function renderGarmin() {
   cols('g-steps', days(14).map(d => ({d, v: byDay[ymd(d)]?.steps ?? null})), goal, v => de(v) + ' Schritte');
   const weeks = [-3, -2, -1, 0].map(w => { const m = addDays(mondayOf(t), 7 * w); let mo = 0, vi = 0; for (let i = 0; i < 7; i++) { const d = byDay[ymd(addDays(m, i))]; if (d) { mo += d.im_moderate || 0; vi += d.im_vigorous || 0; } } return {w, m, mo, vi}; });
   const imax = Math.max(150, ...weeks.map(w => w.mo + 2 * w.vi));
-  $('g-im').innerHTML = weeks.map(w => `<div class="bar"><span>${w.w === 0 ? 'diese Woche' : 'KW ' + kw(w.m)}</span><div class="zone"><span style="width:${w.mo / imax * 100}%;background:#2dd4bf" title="mäßig: ${w.mo} min"></span><span style="width:${2 * w.vi / imax * 100}%;background:#4ade80" title="hoch: ${w.vi} min (×2)"></span></div><b>${w.mo + 2 * w.vi}′</b></div>`).join('') + '<div class="zl"><span style="--z:#2dd4bf">mäßig</span><span style="--z:#4ade80">hoch (×2)</span></div>';
+  $('g-im').innerHTML = weeks.map(w => `<div class="bar"><span>${w.w === 0 ? 'aktuell' : 'KW ' + kw(w.m)}</span><div class="zone"><span style="width:${w.mo / imax * 100}%;background:#2dd4bf" title="mäßig: ${w.mo} min"></span><span style="width:${2 * w.vi / imax * 100}%;background:#4ade80" title="hoch: ${w.vi} min (×2)"></span></div><b>${w.mo + 2 * w.vi}′</b></div>`).join('') + '<div class="zl"><span style="--z:#2dd4bf">mäßig</span><span style="--z:#4ade80">hoch (×2)</span></div>';
   const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28));
   $('g-acts').innerHTML = acts.length ? '<thead><tr><th>Datum</th><th>Aktivität</th><th class="n">Dauer</th><th class="n">Distanz</th><th class="n">Ø Puls</th><th>Im Plan</th></tr></thead><tbody>' + acts.map(a => { const dd = parse(a.day), p = dayPlan(dd);
     const match = a.rowing ? p.x.find(x => x.ty === 'cardio') : /strength|training|fitness/.test(a.type || '') && p.k !== 'r' ? {n: p.t} : null;
-    return `<tr><td>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)}, ${fmt(dd)}</td><td>${esc(a.name || a.type)}</td><td class="n">${Math.round((a.duration_s || 0) / 60)} min</td><td class="n">${a.distance_m ? de(a.distance_m / 1000, 2) + ' km' : '–'}</td><td class="n">${a.avg_hr ? Math.round(a.avg_hr) + ' bpm' : '–'}</td><td>${match ? '<span class="pill" style="--c:var(--ac)">' + esc(match.n) + '</span>' : '<span style="color:var(--sub)">zusätzlich</span>'}</td></tr>`; }).join('') + '</tbody>' : '<tbody><tr><td class="empty">Noch keine Aktivitäten abgerufen.</td></tr></tbody>';
+    return `<tr><td>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)}, ${fmt(dd)}</td><td>${esc(a.name || a.type)}</td><td class="n">${Math.round((a.duration_s || 0) / 60)} min</td><td class="n${a.distance_m ? '' : ' e'}">${a.distance_m ? de(a.distance_m / 1000, 2) + ' km' : '–'}</td><td class="n${a.avg_hr ? '' : ' e'}">${a.avg_hr ? Math.round(a.avg_hr) + ' bpm' : '–'}</td><td>${match ? '<span class="pill" style="--c:var(--ac)">' + esc(match.n) + '</span>' : '<span style="color:var(--sub)">zusätzlich</span>'}</td></tr>`; }).join('') + '</tbody>' : '<tbody><tr><td class="empty">Noch keine Aktivitäten abgerufen.</td></tr></tbody>';
 }
 
 /* ---------- Plan ---------- */
@@ -334,6 +334,11 @@ function renderBanner() {
   b.classList.toggle('bad', !!(bad || expired));
   if (bad || expired) b.innerHTML = '<b>Garmin-Schlüssel abgelaufen oder ungültig.</b> Neuen Schlüssel in Garmin Connect erzeugen und im Tab „Garmin“ einfügen.';
   else if (st.remind) b.innerHTML = `<b>Garmin-Schlüssel läuft in ${st.days_left} ${st.days_left === 1 ? 'Tag' : 'Tagen'} ab.</b> Jetzt einen neuen erzeugen und im Tab „Garmin“ einfügen.`;
+}
+// Zahl und Einheit nicht trennen (z. B. „1,7 h“), damit nichts einzeln umbricht
+function keepUnits(root) {
+  const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT), re = /(\d) (h|min|m|km|s|bpm|kg|W|Wdh\.|Tage?n?|Wochen?|Schläge|Aktivitäten|Einheiten)(?=[\s.,·)/]|$)/g;
+  for (let n; (n = w.nextNode());) if (re.test(n.data)) { re.lastIndex = 0; n.data = n.data.replace(re, '$1\u00a0$2'); }
 }
 const renderAll = () => { renderBanner(); renderToday(); renderWeek(); renderPlan(); const v = (location.hash || '#heute').slice(1); if (v === 'verlauf') renderHistory(); if (v === 'garmin') renderGarmin(); };
 
@@ -470,5 +475,8 @@ async function start() {
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   renderAll(); route();
 }
+// nach jedem Neuzeichnen Einheiten zusammenhalten
+const withUnits = f => (...a) => { const r = f(...a); keepUnits($('app')); return r; };
+renderToday = withUnits(renderToday); renderWeek = withUnits(renderWeek); renderPlan = withUnits(renderPlan); renderHistory = withUnits(renderHistory); renderGarmin = withUnits(renderGarmin);
 (async () => { try { await api('GET', '/auth/me'); await start(); } catch (e) { if (!$('app').classList.contains('hidden')) return; showLogin(); } })();
 }
