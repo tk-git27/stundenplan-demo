@@ -89,8 +89,12 @@ async function putLog(date, x, s, v) {
   l.v[s] = v; l.ty = x.ty; S.log[date][x.n] = l;
   if (l.v.every(a => a == null)) delete S.log[date][x.n];
   renderAll();
-  await safe(api('PUT', '/log/' + date, {exercise: x.n, ty: x.ty, values: l.v}));
+  const body = {exercise: x.n, ty: x.ty, values: l.v.slice()};
+  await safe(queued(date + '|' + x.n, () => api('PUT', '/log/' + date, body)));
 }
+// Aufrufe mit gleichem Schlüssel laufen nacheinander, damit der Server immer den letzten Stand hat
+const Q = {};
+function queued(key, fn) { const p = (Q[key] || Promise.resolve()).catch(() => {}).then(fn); Q[key] = p; p.finally(() => { if (Q[key] === p) delete Q[key]; }).catch(() => {}); return p; }
 
 /* ---------- Heute ---------- */
 function ring(p) { const r = 36, C = 2 * Math.PI * r; return `<svg class="ring" viewBox="0 0 88 88" aria-label="${Math.round(p * 100)} Prozent"><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--sf2)" stroke-width="7"/><circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--ac)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C * p} ${C}" transform="rotate(-90 44 44)"/><text x="44" y="51" text-anchor="middle" fill="var(--ink)" font-family="Barlow Condensed" font-size="26" font-weight="600">${Math.round(p * 100)}%</text></svg>`; }
@@ -208,10 +212,13 @@ function line(id, pts, unit, goal) {
   const s = $(id);
   const draw = () => { const W = s.clientWidth, H = s.clientHeight; if (!W) return;
     if (!pts.length) { s.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#6a8574" font-size="14">Noch keine Einträge</text>`; return; }
-    const P = {l: 44, r: 12, t: 12, b: 24}, vs = pts.map(p => p.v).concat(goal ? [goal] : []), lo = Math.min(...vs) * .95, hi = Math.max(...vs) * 1.03;
+    // runde Achsenwerte (z. B. 6.000 / 6.500 / 7.000 statt 5.960 / 6.503 / 7.046)
+    const P = {l: 44, r: 12, t: 12, b: 24}, vs = pts.map(p => p.v).concat(goal ? [goal] : []), mn = Math.min(...vs), mx = Math.max(...vs);
+    const nice = n => { if (unit === 't') return [5, 10, 15, 30, 60, 120].find(x => x >= n) || 300; const e = 10 ** Math.floor(Math.log10(n || 1)), f = n / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; };
+    const st = nice(Math.max((mx - mn) / 3, mx * .02, 1)), lo = Math.floor(mn / st) * st, hi = Math.max(Math.ceil(mx / st) * st, lo + st), ticks = []; for (let v = lo; v <= hi + 1e-9 && ticks.length < 7; v += st) ticks.push(v);
     const X = i => P.l + (W - P.l - P.r) * (pts.length < 2 ? .5 : i / (pts.length - 1)), Y = v => P.t + (H - P.t - P.b) * (1 - (v - lo) / (hi - lo || 1));
     const lab = v => unit === 't' ? mmss(v) : de(v);
-    let g = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#22382b"/><text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#6a8574">${lab(v)}</text>`).join('');
+    let g = ticks.map(v => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#22382b"/><text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#6a8574">${lab(v)}</text>`).join('');
     if (goal) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="#fbbf24" stroke-dasharray="4 4"/><text x="${W - P.r}" y="${Y(goal) - 5}" text-anchor="end" font-size="11" fill="#fbbf24">Ziel</text>`;
     const path = pts.map((p, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(p.v)).join(' ');
     g += `<path d="${path} L${X(pts.length - 1)} ${H - P.b} L${X(0)} ${H - P.b}Z" fill="#4ade8018"/><path d="${path}" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linejoin="round"/>`;
@@ -339,9 +346,9 @@ function renderPlan() {
   </div></details>`;
 }
 async function savePlan() {
-  if (S.edSel === GYM) { await safe(api('PUT', '/plan/gym', S.gym)); return; }
-  if (S.scope === 'week') { const k = ymd(wkStart(0)); await safe(api('PUT', '/plan/week/' + k, S.weeks[k])); }
-  else await safe(api('PUT', '/plan', S.base));
+  if (S.edSel === GYM) { const b = clone(S.gym); await safe(queued('gym', () => api('PUT', '/plan/gym', b))); return; }
+  if (S.scope === 'week') { const k = ymd(wkStart(0)), b = clone(S.weeks[k]); await safe(queued('week' + k, () => api('PUT', '/plan/week/' + k, b))); }
+  else { const b = clone(S.base); await safe(queued('plan', () => api('PUT', '/plan', b))); }
 }
 async function moveEx(from, to) {  // Reihenfolge der Übungen ändern
   const q = editable(); if (to < 0 || to >= q.x.length || from === to) return;
@@ -398,7 +405,7 @@ let T = null;
 function beep(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
 function openTimer(e, s) {
   const x = dayPlan(S.sel).x[e], up = x.ty === 'sally', total = x.ty === 'cardio' ? x.sets[0] * 60 : x.ty === 'sally' ? 210 : x.sets[s];
-  T = {x, e, s, up, total, el: 0, run: null, date: ymd(S.sel), audio: up && SONG_OK ? new Audio(SONG) : null};
+  T = {x, e, s, up, total, el: 0, acc: 0, t0: 0, run: null, date: ymd(S.sel), audio: up && SONG_OK ? new Audio(SONG) : null};
   if (T.audio) { T.audio.preload = 'auto'; T.audio.addEventListener('ended', () => { if (T && T.run) finish(false); }); }
   $('t-title').textContent = x.n + (x.ty === 'sec' ? ' · Satz ' + (s + 1) : '');
   $('t-sub').textContent = up ? (T.audio ? 'Das Lied startet mit „Start“. ' : '') + 'Hoch bei „Bring Sally Up“, halten bei „Bring Sally Down“. Stopp, wenn du absetzt.' : x.ty === 'sec' ? 'Ziel ' + target(x) + (x.note ? ' ' + x.note : '') : 'Countdown ' + x.sets[0] + ' Minuten';
@@ -410,15 +417,21 @@ function tick() {
   let cue = ''; if (T.up && T.audio) cue = T.el ? 'Folge dem Lied' : ''; else if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
   $('t-cue').textContent = cue;
 }
+const elapsed = () => T.acc + (T.t0 ? (Date.now() - T.t0) / 1000 : 0);
 function startStop() {
-  if (T.run) { clearInterval(T.run); T.run = null; if (T.audio) T.audio.pause(); $('t-go').textContent = 'Weiter'; return; }
+  if (T.run) { clearInterval(T.run); T.run = null; T.acc = elapsed(); T.t0 = 0; if (T.audio) T.audio.pause(); $('t-go').textContent = 'Weiter'; return; }
   if (T.audio) T.audio.play().catch(() => { T.audio = null; tick(); }); else beep(660);
-  $('t-go').textContent = 'Pause';
-  T.run = setInterval(() => { T.el++; if (!T.up && T.total - T.el <= 3 && T.total - T.el > 0) beep(520, 90); if (T.x.ty === 'sec' && T.x.lo === T.el) beep(990, 120); tick(); if (T.el >= T.total) finish(true); }, 1000);
+  $('t-go').textContent = 'Pause'; T.t0 = Date.now();
+  T.run = setInterval(() => {
+    const e = Math.min(T.total, Math.floor(elapsed())); if (e === T.el) return;
+    const jump = e - T.el > 2; T.el = e;  // nach gesperrtem Bildschirm keine Piep-Salve nachholen
+    if (!jump && !T.up && T.total - e <= 3 && T.total - e > 0) beep(520, 90); if (!jump && T.x.ty === 'sec' && T.x.lo === e) beep(990, 120);
+    tick(); if (T.el >= T.total) finish(true);
+  }, 250);
 }
 function closeTimer() { if (T) { clearInterval(T.run); if (T.audio) T.audio.pause(); } T = null; $('ov').classList.remove('on'); }
 function finish(full) {
-  if (!T) return; clearInterval(T.run); const t = T; closeTimer();
+  if (!T) return; clearInterval(T.run); T.el = full ? T.total : Math.min(T.total, Math.floor(elapsed())); const t = T; closeTimer();
   if (full) beep(1100, 400);
   if (t.el > 0 || full) {
     if (t.x.ty === 'cardio') { const v = Object.assign({}, val(t.date, t.x, 0) || {}); v.min = Math.round(t.el / 60) || v.min; if (full) v.done = true; putLog(t.date, t.x, 0, v); }
@@ -700,7 +713,7 @@ async function start() {
   renderAll(); route();
 }
 // nach jedem Neuzeichnen Einheiten zusammenhalten
-const withUnits = f => (...a) => { const r = f(...a); keepUnits($('app')); return r; };
-renderSettings = withUnits(renderSettings); renderToday = withUnits(renderToday); renderWeek = withUnits(renderWeek); renderPlan = withUnits(renderPlan); renderHistory = withUnits(renderHistory); renderGarmin = withUnits(renderGarmin);
+const withUnits = (f, id) => (...a) => { const r = f(...a); keepUnits($(id)); return r; };
+renderBanner = withUnits(renderBanner, 'keybanner'); renderSettings = withUnits(renderSettings, 'v-einstellungen'); renderToday = withUnits(renderToday, 'v-heute'); renderWeek = withUnits(renderWeek, 'v-woche'); renderPlan = withUnits(renderPlan, 'v-plan'); renderHistory = withUnits(renderHistory, 'v-verlauf'); renderGarmin = withUnits(renderGarmin, 'v-garmin');
 (async () => { try { await api('GET', '/auth/me'); await start(); } catch (e) { if (!$('app').classList.contains('hidden')) return; showLogin(); } })();
 }
