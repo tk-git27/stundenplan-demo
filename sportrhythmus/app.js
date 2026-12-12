@@ -711,7 +711,7 @@ async function spAction(a, btn) {
   if (a === 'ref') spRefresh();
 }
 document.addEventListener('change', ev => { if (ev.target.id === 'pz-len') { try { localStorage.setItem(PAUSE_KEY, ev.target.value); } catch (e) {} toast(+ev.target.value ? 'Pause: ' + mmss(+ev.target.value) : 'Pausentimer aus'); } });
-document.addEventListener('change', ev => { if (ev.target.id === 'sp-dev' && S.spState?.player) spAction('dev', ev.target); });
+document.addEventListener('change', ev => { if (ev.target.id === 'sp-dev') S.spDev = ev.target.value; if (ev.target.id === 'sp-dev' && S.spState?.player) spAction('dev', ev.target); });
 function renderMusic() {
   const box = $('mu-player'), sp = S.sp || {}, tok = spTok();
   if (tok) {
@@ -720,10 +720,13 @@ function renderMusic() {
     if (!st) { box.innerHTML = '<p class="sub">Lade Spotify …</p>'; return; }
     const img = it?.album?.images?.slice(-1)[0]?.url || it?.images?.slice(-1)[0]?.url;
     const now = it ? `<div class="sp-now">${img ? `<img src="${esc(img)}" alt="" width="56" height="56">` : '<span class="sp-ph"></span>'}<div><b>${esc(it.name)}</b><small>${esc((it.artists || []).map(a => a.name).join(', ') || it.show?.name || '')}</small></div></div>` : '';
-    const sel = devs.length ? `<label class="f sp-devl">Abspielen auf<select id="sp-dev">${devs.map(d => `<option value="${esc(d.id)}"${d.is_active ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : '';
+    // ohne aktives Gerät das Handy vorschlagen, sonst die Reihenfolge von Spotify
+    const pre = devs.find(d => d.id === S.spDev) || devs.find(d => d.is_active) || devs.find(d => /smartphone/i.test(d.type || '')) || devs[0];
+    const sel = devs.length ? `<label class="f sp-devl">Abspielen auf<select id="sp-dev">${devs.map(d => `<option value="${esc(d.id)}"${d === pre ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : '';
+    const help = `<p class="sub sp-help">${devs.length ? 'Handy fehlt?' : 'Kein Spotify-Gerät aktiv.'} Spotify-App kurz öffnen, dann neu suchen. Kopfhörer wie AirPods laufen über das Handy. <a href="spotify:" rel="noopener">Spotify öffnen</a> · <button class="linkbtn" data-sp="ref">Neu suchen</button></p>`;
     box.innerHTML = now + (devs.length || p ? `<div class="sp-ctl"><button class="ic" data-sp="prev" aria-label="Zurück">${ico(IC.prev)}</button><button class="ic play" data-sp="toggle" aria-label="${p?.is_playing ? 'Pause' : 'Abspielen'}">${ico(p?.is_playing ? IC.pause : IC.play)}</button><button class="ic" data-sp="next" aria-label="Weiter">${ico(IC.next)}</button></div>` : '')
       + (devs.length ? `<div class="sp-row">${sel}${sp.playlist ? '<button class="btn3" data-sp="pl">Playlist starten</button>' : ''}</div>`
-        : `<p class="sub">Kein Spotify-Gerät aktiv. Öffne kurz die Spotify-App, dann erscheint sie hier.</p><button class="btn3" data-sp="ref">Neu suchen</button>`)
+        : '') + help
       + (S.spErr ? `<p class="sub warn">${esc(S.spErr)}</p>` : '');
     return;
   }
