@@ -16,12 +16,14 @@ const kraft = () => [
   {n: 'Bauchroller', ty: 'reps', sets: [12, 10, 8], note: ''}];
 const ROW = () => ({n: 'Indoor Rudern', ty: 'cardio', sets: [30], note: 'Gleichmäßiges Tempo, mittlere Intensität'});
 const SALLY = () => ({n: 'Bring Sally Up', ty: 'sally', sets: [210], note: 'mit Liegestütz, 1 Durchgang'});
+const YOGA = () => ({n: 'Yoga', ty: 'check', sets: [1], note: 'als Erstes am Morgen'});
+const withYoga = d => (d.x.some(x => x.n === 'Yoga') ? d : {...d, x: [YOGA(), ...d.x]});
 const defaultPlan = () => ({days: [
   {t: 'Kraft & Core', k: 'k', x: kraft()}, {t: 'Ausdauer', k: 'a', x: [ROW()]}, {t: 'Regeneration', k: 'r', x: []},
   {t: 'Kraft & Core', k: 'k', x: kraft()}, {t: 'Ausdauer & Oberkörper', k: 'a', x: [ROW(), SALLY()]},
   {t: 'Regeneration', k: 'r', x: []},
-  {t: 'Oberkörper & Core', k: 'o', x: [SALLY(), {n: 'Seitstütz', ty: 'sec', sets: [45, 45], lo: 30, note: 'pro Seite'}]}]});
-const defaultGym = () => ({t: 'Kraftraum', k: 'k', x: [
+  {t: 'Oberkörper & Core', k: 'o', x: [SALLY(), {n: 'Seitstütz', ty: 'sec', sets: [45, 45], lo: 30, note: 'pro Seite'}]}].map(withYoga)});
+const defaultGym = () => withYoga({t: 'Kraftraum', k: 'k', x: [
   {n: 'Ausfallschritte', ty: 'reps', sets: [10, 10, 10], note: 'pro Bein', kg: true},
   {n: 'Rumänisches Kreuzheben', ty: 'reps', sets: [12, 12, 12], lo: 10, note: 'unterer Rücken & Gesäß', kg: true},
   {n: 'Einarmiges Rudern', ty: 'reps', sets: [12, 12, 12], lo: 10, note: 'abgestützt, pro Arm', kg: true},
@@ -34,8 +36,8 @@ function seed() {
   const plan = defaultPlan();
   // Verlauf der letzten 7 Wochen (Beispiel)
   for (let w = -7; w < 0; w++) { const g = (w + 8) / 8;
-    plan.days.forEach((d, i) => { if (!d.x.length || r() < .12) return; const day = ymd(addDays(monday(today), 7 * w + i)); db.log[day] = {};
-      d.x.forEach(x => { const v = x.ty === 'cardio' ? [{min: 30, m: Math.round(6150 + 650 * g + r() * 180), hf: Math.round(138 + r() * 8), src: 'rower+garmin', done: true}]
+    plan.days.forEach((d, i) => { if (!d.x.some(x => x.ty !== 'check') || r() < .12) return; const day = ymd(addDays(monday(today), 7 * w + i)); db.log[day] = {};
+      d.x.forEach(x => { const v = x.ty === 'check' ? [1] : x.ty === 'cardio' ? [{min: 30, m: Math.round(6150 + 650 * g + r() * 180), hf: Math.round(138 + r() * 8), src: 'rower+garmin', done: true}]
         : x.ty === 'sally' ? [Math.round(95 + 90 * g + r() * 25)] : x.ty === 'sec' ? x.sets.map(() => Math.round(30 + 12 * g + r() * 5))
         : x.sets.map(t => Math.max(1, t - Math.round(r() * 2 * (1 - g)))); db.log[day][x.n] = {ty: x.ty, v}; }); }); }
   // Garmin: 60 Tage Gesundheitswerte, Aktivitäten passend zum Plan
@@ -49,8 +51,11 @@ function seed() {
     const p = plan.days[wd];
     if (p.x.some(x => x.ty === 'cardio')) db.acts.push({id: id++, day, start: day + ' 18:30:00', type: 'indoor_rowing', name: 'Indoor Rudern', duration_s: 1800 + Math.round(r() * 30), distance_m: Math.round(6200 + r() * 800), avg_hr: Math.round(136 + r() * 10), max_hr: 162, calories: 300, rowing: true});
     if (p.k === 'k' || p.k === 'o') db.acts.push({id: id++, day, start: day + ' 18:00:00', type: 'strength_training', name: 'Krafttraining', duration_s: 1300 + Math.round(r() * 500), distance_m: null, avg_hr: Math.round(105 + r() * 15), max_hr: 140, calories: 180, rowing: false});
+    if (r() < .6) db.acts.push({id: id++, day, start: day + ' 06:45:00', type: 'yoga', name: 'Yoga', duration_s: 1200 + Math.round(r() * 900), distance_m: null, avg_hr: Math.round(80 + r() * 10), max_hr: 100, calories: 60, rowing: false});
     if (r() < .3) db.acts.push({id: id++, day, start: day + ' 12:15:00', type: 'walking', name: 'Gehen', duration_s: 1800 + Math.round(r() * 1800), distance_m: Math.round(2500 + r() * 2500), avg_hr: 98, max_hr: 115, calories: 150, rowing: false});
   }
+  // Heute morgen: Yoga von der Uhr, zum Ausprobieren des Verknüpfens
+  db.acts.push({id: id++, day: ymd(today), start: ymd(today) + ' 06:45:00', type: 'yoga', name: 'Yoga', duration_s: 1260, distance_m: null, avg_hr: 84, max_hr: 101, calories: 65, rowing: false});
   // Heute: falls Rudern geplant, liegt schon eine Einheit von Rudergerät und Uhr bereit
   if (plan.days[(today.getDay() + 6) % 7].x.some(x => x.ty === 'cardio')) {
     const day = ymd(today);
@@ -66,6 +71,9 @@ if (!DB) DB = seed();
 for (const day of Object.values(DB.log || {})) for (const l of Object.values(day)) for (const v of (l.v || [])) if (v && typeof v === 'object' && v.src && v.done == null) v.done = true;
 // Umbenennung: alte Testdaten von „Fitnessstudio“ auf „Kraftraum“
 for (const q of [DB.gym, ...Object.values(DB.days || {})]) if (q && q.t === 'Fitness' + 'studio') q.t = 'Kraftraum';
+// Yoga jeden Morgen als Erstes (ältere Testdaten nachziehen)
+if (!DB.yoga) { if (DB.plan) DB.plan.days = DB.plan.days.map(withYoga); if (DB.gym) DB.gym = withYoga(DB.gym);
+  for (const w of Object.values(DB.weeks || {})) w.days = w.days.map(withYoga); for (const k of Object.keys(DB.days || {})) DB.days[k] = withYoga(DB.days[k]); DB.yoga = 1; }
 // Beispiel: Schlüssel läuft in 12 Tagen ab, damit man die Erinnerung sieht
 if (!DB.key) DB.key = {hint: '…a7Q2', expires_on: ymd(addDays(today, 12))};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} };

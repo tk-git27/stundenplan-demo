@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const DAYS = ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
 const KINDS = {k:{l:'Kraft & Core',c:'var(--k)'},a:{l:'Ausdauer',c:'var(--a)'},o:{l:'Oberkörper',c:'var(--o)'},r:{l:'Regeneration',c:'var(--r)'}};
-const TY = {reps:'Wiederholungen',sec:'Sekunden',dist:'Meter',cardio:'Ausdauer (Minuten)',sally:'Bring Sally Up'};
+const TY = {reps:'Wiederholungen',sec:'Sekunden',dist:'Meter',cardio:'Ausdauer (Minuten)',sally:'Bring Sally Up',check:'Nur abhaken'};
 const SALLY_URL = 'https://www.youtube.com/results?search_query=bring+sally+up+push+up+challenge';
 // Lied für Bring Sally Up: liegt auf dem NAS im Ordner musik/ (siehe README), nicht im Repo
 const SONG = 'musik/bring-sally-up.mp3';
@@ -56,7 +56,10 @@ const val = (date, x, s) => { const l = L(date, x); return l && l.v[s] != null ?
 // Ausdauer zählt erst als erledigt, wenn abgehakt, nicht schon beim Eintragen oder Übernehmen
 const isDone = (date, x, s) => { const v = val(date, x, s); return x.ty === 'cardio' ? !!(v && v.done) : v != null; };
 const exDone = (date, x) => x.sets.every((_, s) => isDone(date, x, s));
-function cnt(date) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d.x.forEach(x => x.sets.forEach((_, s) => { t++; if (isDone(k, x, s)) n++; })); return {t, d: n}; }
+// „Nur abhaken“-Übungen (Yoga) zählen ab ihrem Start mit, machen aber aus einem Ruhetag keinen Trainingstag
+const YOGA_FROM = '2026-12-12', isCheck = x => x.ty === 'check';
+const real = d => d.x.filter(x => !isCheck(x));
+function cnt(date, onlyReal) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d.x.filter(x => !isCheck(x) || (!onlyReal && k >= YOGA_FROM)).forEach(x => x.sets.forEach((_, s) => { t++; if (isDone(k, x, s)) n++; })); return {t, d: n}; }
 
 async function loadAll() {
   const t = today(), from = addDays(mondayOf(t), -7 * 8), to = addDays(mondayOf(t), 13);
@@ -115,7 +118,7 @@ async function persist(date, name, ty, values) {
 }
 /* ---------- Bestwerte ---------- */
 function bestOf(ty, values) {  // wie im Backend: [Wert, Einheit], Gewicht schlägt Wiederholungen
-  if (ty === 'watch') return null;
+  if (ty === 'watch' || ty === 'check') return null;
   if (ty === 'cardio') { const v = values[0] || {}; return v.m > 0 ? [v.m, 'm'] : v.min > 0 ? [v.min, 'min'] : null; }
   const kg = values.filter(v => v && typeof v === 'object' && typeof v.kg === 'number').map(v => v.kg);
   if (kg.length && Math.max(...kg) > 0) return [Math.max(...kg), 'kg'];
@@ -180,7 +183,7 @@ const clk = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke=
 const unit = x => x.ty === 'reps' ? 'Wdh.' : x.ty === 'dist' ? 'm' : x.ty === 'cardio' ? 'min' : 's';
 const target = x => x.ty === 'cardio' ? x.sets[0] + ' min' : x.ty === 'sally' ? 'bis 3:30'
   : (x.lo ? x.lo + '–' : '') + (new Set(x.sets).size === 1 ? x.sets[0] : x.sets.join(' / ')) + ' ' + unit(x);
-const setLine = x => x.ty === 'cardio' || x.ty === 'sally' ? target(x) : x.sets.length + ' × ' + target(x);
+const setLine = x => x.ty === 'check' ? 'abhaken' : x.ty === 'cardio' || x.ty === 'sally' ? target(x) : x.sets.length + ' × ' + target(x);
 const showVal = (x, v) => x.ty === 'reps' ? v + ' Wdh.' : x.ty === 'dist' ? v + ' m' : mmss(v);
 const stepOf = x => x.ty === 'reps' ? 1 : 5;
 
@@ -223,13 +226,20 @@ function renderToday() {
   const isToday = k === ymd(today()), gymOn = !!S.days[k];
   let html = `<div class="day-head"><div><p>${isToday ? 'Heute · ' : ''}${DAYS[(date.getDay() + 6) % 7]} ${fmt(date)}</p><h2>${esc(d.t)}</h2></div>${d.x.length ? ring(c.t ? c.d / c.t : 0) : ''}</div>
     <button class="toggle" data-mode="${gymOn ? 'home' : 'gym'}" aria-pressed="${gymOn}"><span class="sw"></span>Kraftraum-Tag</button>`;
-  if (!d.x.length) html += '<p class="rest-msg">Regeneration: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
+  if (!real(d).length) html += '<p class="rest-msg">Regeneration: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
   else if (!c.d) html += '<p class="hint">Mit − + anpassen, mit ✓ abhaken.</p>';
   else if (c.d === c.t) html += '<p class="hint ok">Alles erledigt für heute. Stark!</p>';
   d.x.forEach((x, e) => {
     const fk = k + '|' + x.n, dn = exDone(k, x);
     if (dn && !S.open[fk]) {  // erledigt: eingeklappt, zum Ansehen wieder aufklappbar
       html += `<div class="ex fold"><button class="ex-sum" data-fold="${esc(fk)}" aria-expanded="false"><span class="okc">${chk}</span><span class="nm"><b>${esc(x.n)}</b><small>${esc(short(x, k) || 'erledigt')}</small></span><span class="chev">${chev(false)}</span></button></div>`;
+      return;
+    }
+    if (isCheck(x)) {  // nur abhaken: kein Zähler, kein Timer
+      html += `<div class="ex ex-check"><div class="ex-h"><div><h3>${esc(x.n)}</h3>${x.note ? `<p>${esc(x.note)}</p>` : ''}</div>
+        ${freeActs(k).length ? `<button class="ex-watch${S.pickx === k + '|' + e ? ' on' : ''}" data-pickx="${e}" aria-label="Mit Garmin-Aktivität verknüpfen" title="Mit Garmin-Aktivität verknüpfen">${watchIc}</button>` : ''}
+        ${dn ? `<button class="ex-close" data-fold="${esc(fk)}" aria-expanded="true" aria-label="Einklappen" title="Einklappen">${chev(true)}</button>` : ''}
+        <button class="chk" data-ck="${e}|0" aria-pressed="${dn}" aria-label="${esc(x.n)} erledigt">${chk}</button></div>${exLinks(k, x, e)}</div>`;
       return;
     }
     const song = x.ty === 'sally' ? (SONG_OK ? ' · ♪ mit Lied' : ` · <a href="${SALLY_URL}" target="_blank" rel="noopener">Lied</a>`) : '';
@@ -251,10 +261,10 @@ function renderToday() {
   });
   h.innerHTML = html;
   const mon = mondayOf(date);
-  $('strip').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), q = dayPlan(dd), kk = cnt(dd); const cl = !q.x.length ? 'rest' : kk.d === kk.t ? 'full' : kk.d ? 'part' : ''; const tk = ymd(dd) === ymd(today());
+  $('strip').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), q = dayPlan(dd), kk = cnt(dd); const cl = !real(q).length && !(kk.t && kk.d === kk.t) ? 'rest' : !q.x.length ? 'rest' : kk.d === kk.t ? 'full' : kk.d ? 'part' : ''; const tk = ymd(dd) === ymd(today());
     return `<button class="${ymd(dd) === k ? 'on' : ''} ${tk ? 'td' : ''}" data-i="${ymd(dd)}" aria-label="${n}${tk ? ', heute' : ''}">${n.slice(0, 2)}<i class="${cl}"></i></button>`; }).join('');
-  const wd = DAYS.map((_, i) => addDays(mon, i)), tr = wd.filter(x => dayPlan(x).x.length).length, ses = wd.filter(x => { const q = cnt(x); return q.t && q.d === q.t; }).length;
-  let n = addDays(today(), 1), guard = 0; while (!dayPlan(n).x.length && guard++ < 7) n = addDays(n, 1);
+  const wd = DAYS.map((_, i) => addDays(mon, i)), tr = wd.filter(x => real(dayPlan(x)).length).length, ses = wd.filter(x => { const q = cnt(x, true); return q.t && q.d === q.t; }).length;
+  let n = addDays(today(), 1), guard = 0; while (!real(dayPlan(n)).length && guard++ < 7) n = addDays(n, 1);
   $('wkmini').innerHTML = `<span>${ymd(mon) === ymd(mondayOf(today())) ? 'Diese Woche' : 'Woche ' + kw(mon)}: <b>${ses} von ${tr}</b> Einheiten</span><span>Als Nächstes: <b>${DAYS[(n.getDay() + 6) % 7]}</b> · ${esc(dayPlan(n).t)}</span>`;
 }
 
@@ -263,6 +273,7 @@ function short(x, date) {  // kurze Zusammenfassung für eingeklappte Übungen, 
   const l = L(date, x); if (!l) return '';
   if (x.ty === 'cardio') { const v = l.v[0]; return v ? [v.min && v.min + ' min', v.m && de(v.m) + ' m', v.hf && v.hf + ' bpm'].filter(Boolean).join(' · ') : ''; }
   if (x.ty === 'sally') return l.v[0] != null ? mmss(num(l.v[0])) + ' durchgehalten' : '';
+  if (isCheck(x)) { const lk = links(date).find(o => o.ex === x.n); return lk ? '⌚ ' + lk.name + (lk.min ? ' · ' + lk.min + ' min' : '') : 'erledigt'; }
   const vs = l.v.filter(a => a != null), n = vs.map(num), u = x.ty === 'reps' ? ' Wdh.' : x.ty === 'dist' ? ' m' : ' s';
   const kg = vs.map(a => a && typeof a === 'object' ? a.kg : null).find(k => k != null);
   return (new Set(n).size === 1 ? n.length + ' × ' + n[0] : n.join(' / ')) + u + (kg != null ? ' · ' + de(kg, kg % 1 ? 1 : 0) + ' kg' : '');
@@ -272,13 +283,13 @@ function renderWeek() {
   $('wk-title').textContent = cur ? 'Diese Woche' : 'Woche ' + kw(mon);
   $('wk-range').textContent = fmt(mon) + ' – ' + fmt(last) + last.getFullYear() + (S.weeks[ymd(mon)] ? ' · mit Änderungen nur für diese Woche' : '');
   $('week').innerHTML = DAYS.map((n, i) => { const dd = addDays(mon, i), d = dayPlan(dd), c = cnt(dd), k = ymd(dd), td = k === ymd(today()), full = c.t && c.d === c.t;
-    return `<button class="wrow${td ? ' td' : ''}${d.x.length ? '' : ' rest'}" data-day="${k}" style="--c:${col(d.k)}"><span class="bar"></span><span class="wd"><b>${n.slice(0, 2)}</b><small>${fmt(dd)}</small></span><span class="wt"><b>${esc(d.t)}</b>${d.x.length ? `<small>${esc(d.x.map(x => x.n).join(' · '))}</small>` : ''}</span><span class="ws${full ? ' ok' : ''}">${!d.x.length ? '' : full ? '✓' : c.d ? Math.round(c.d / c.t * 100) + ' %' : ''}</span><span class="go" aria-hidden="true">›</span></button>`; }).join('');
+    return `<button class="wrow${td ? ' td' : ''}${real(d).length ? '' : ' rest'}" data-day="${k}" style="--c:${col(d.k)}"><span class="bar"></span><span class="wd"><b>${n.slice(0, 2)}</b><small>${fmt(dd)}</small></span><span class="wt"><b>${esc(d.t)}</b>${d.x.length ? `<small>${esc(d.x.map(x => x.n).join(' · '))}</small>` : ''}</span><span class="ws${full ? ' ok' : ''}">${!d.x.length ? '' : full ? '✓' : c.d ? Math.round(c.d / c.t * 100) + ' %' : ''}</span><span class="go" aria-hidden="true">›</span></button>`; }).join('');
 }
 
 /* ---------- Verlauf ---------- */
 function weekStats(w) {
   const mon = addDays(mondayOf(today()), 7 * w); let tr = 0, ses = 0;
-  for (let i = 0; i < 7; i++) { const dd = addDays(mon, i), d = dayPlan(dd); if (!d.x.length) continue; tr++; const l = S.log[ymd(dd)]; if (l && Object.keys(l).length) ses++; }
+  for (let i = 0; i < 7; i++) { const dd = addDays(mon, i), d = dayPlan(dd); if (!real(d).length) continue; tr++; const l = S.log[ymd(dd)]; if (l && real(d).some(x => l[x.n])) ses++; }
   return {tr, ses};
 }
 function streak() { let n = 0; for (let w = -1; w >= -8; w--) { if (weekStats(w).ses >= 4) n++; else break; } return n; }
@@ -397,14 +408,18 @@ function linkActivity(a, x) {
   S.pick = null; S.pickx = null;
   const old = linkOf(a); if (old && old.ex === x.n) return;
   if (old) restoreCardio(a.day, old);  // umhängen: alte Übung zurücksetzen
+  if (isCheck(x)) { l.prev = val(a.day, x, 0); }
   if (x.ty === 'cardio') { const pv = val(a.day, x, 0); l.prev = pv && typeof pv === 'object' ? (({gid, ...r}) => r)(pv) : null; }
   saveLinks(a.day, links(a.day).filter(o => o.gid !== a.id).concat([l]));
   if (x.ty === 'cardio') { const v = Object.assign({}, val(a.day, x, 0) || {}); v.gid = a.id; v.min = l.min; if (l.hf) v.hf = l.hf; if (l.m && v.m == null) v.m = l.m;
     v.src = v.src && v.src.includes('rower') ? 'rower+garmin' : 'garmin'; putLog(a.day, x, 0, v); }
+  if (isCheck(x)) { delete S.open[a.day + '|' + x.n]; putLog(a.day, x, 0, 1); }  // verknüpft = erledigt
   toast('Verknüpft mit ' + x.n);
 }
 function restoreCardio(day, l) {  // Werte, die beim Verknüpfen in die Ausdauer-Übung kamen, wieder entfernen
-  const x = dayPlan(parse(day)).x.find(x => x.n === l.ex); if (!x || x.ty !== 'cardio') return;
+  const x = dayPlan(parse(day)).x.find(x => x.n === l.ex); if (!x) return;
+  if (isCheck(x)) { if (!links(day).some(o => o.ex === x.n && o.gid !== l.gid)) putLog(day, x, 0, l.prev ?? null); return; }
+  if (x.ty !== 'cardio') return;
   const cur = val(day, x, 0); if (!cur || cur.gid !== l.gid) return;
   const back = l.prev ? {...l.prev} : {}; if (cur.done) back.done = true; else delete back.done;
   putLog(day, x, 0, Object.keys(back).length ? back : null);
@@ -430,10 +445,10 @@ function renderPlan() {
     <button class="esum" data-edit="${e}" aria-expanded="${open}" aria-label="${esc(x.n)} bearbeiten"><span><b>${esc(x.n)}</b><small>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}${x.kg ? ' · mit kg' : ''}</small></span><i class="chev">${chev(open)}</i></button>
     ${open ? `<div class="efields"><label class="f full">Übung<input type="text" data-f="n" value="${esc(x.n)}" maxlength="100"></label>
      <label class="f">Typ<select data-f="ty">${Object.entries(TY).map(([k, v]) => `<option value="${k}"${k === x.ty ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-     <label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
-     <label class="f">Untergrenze<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="z. B. 30 bei 30–45 s"></label>
+     ${isCheck(x) ? '' : `<label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
+     <label class="f">Untergrenze<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="z. B. 30 bei 30–45 s"></label>`}
      <label class="f">Hinweis<input type="text" data-f="note" value="${esc(x.note || '')}" placeholder="z. B. pro Seite" maxlength="200"></label>
-     <label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> Gewicht erfassen</label>
+     ${isCheck(x) ? '' : `<label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> Gewicht erfassen</label>`}
      <button class="del" data-del="${e}">Entfernen</button></div>` : ''}</div></div>`; };
   $('editor').innerHTML = `<div class="ed-head"><h3>${gym ? 'Kraftraum' : DAYS[S.edSel]}</h3>${gym ? '' : `<div class="seg sm" id="scope"><button data-s="perm" class="${S.scope === 'perm' ? 'on' : ''}">dauerhaft</button><button data-s="week" class="${S.scope === 'week' ? 'on' : ''}">nur diese Woche</button></div>`}</div>
   <p class="ed-info">${info}</p>
@@ -602,7 +617,7 @@ document.addEventListener('change', async ev => {
     if (f === 'n') x.n = el.value.trim() || x.n; if (f === 'note') x.note = el.value.trim();
     if (f === 'kg') x.kg = el.checked;
     if (f === 'lo') { const n = parseInt(el.value, 10); if (n > 0) x.lo = n; else delete x.lo; }
-    if (f === 'ty') { x.ty = el.value; x.sets = x.ty === 'cardio' ? [30] : x.ty === 'sally' ? [210] : x.ty === 'sec' ? [45, 45, 45] : x.ty === 'dist' ? [30, 30, 30] : [10, 10, 10]; delete x.lo; }
+    if (f === 'ty') { x.ty = el.value; x.sets = x.ty === 'check' ? [1] : x.ty === 'cardio' ? [30] : x.ty === 'sally' ? [210] : x.ty === 'sec' ? [45, 45, 45] : x.ty === 'dist' ? [30, 30, 30] : [10, 10, 10]; delete x.lo; }
     if (f === 'sets') { const n = el.value.split(/[\/,;]/).map(s => parseInt(s, 10)).filter(n => n > 0 && n <= 10000).slice(0, 10); if (n.length) x.sets = n; } }
   renderAll(); await savePlan();
 });

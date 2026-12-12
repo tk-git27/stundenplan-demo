@@ -335,5 +335,10 @@ html{overscroll-behavior-y:contain}
 .chip.cur{border-color:var(--ac);color:var(--ac)}
 .chip.off{color:#ff8a8a;border-color:#ff8a8a66}
 .linked.on{color:var(--ink)}
+/* Nur abhaken (Yoga): eine Zeile, Haken rechts */
+.ex-check .ex-h{align-items:center;margin-bottom:0}
+.ex-check .ex-h .chk{margin-left:2px}
+.ex-check .watch{margin-top:8px}
+.ex-check .chk[aria-pressed="true"]{background:var(--ac);border-color:var(--ac)}.ex-check .chk[aria-pressed="true"] svg{stroke:var(--acc)}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}
