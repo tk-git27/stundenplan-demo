@@ -103,6 +103,7 @@ function handle(method, path, q, body) {
   if (path === '/garmin/dashboard') { const end = q.get('end'), start = ymd(addDays(parse(end), -(+q.get('days') || 28) + 1));
     return ok({dailies: Object.values(DB.dailies).filter(d => d.day >= start && d.day <= end).sort((a, b) => a.day < b.day ? -1 : 1),
       activities: DB.acts.filter(a => a.day >= start && a.day <= end).sort((a, b) => a.start < b.start ? 1 : -1)}); }
+  if (path === '/settings/spotify') { if (method === 'PUT') { if (body.client_id && !/^[0-9a-fA-F]{32}$/.test(body.client_id)) return err(422, 'Client-ID besteht aus 32 Zeichen (0–9, a–f)'); DB.spotify = {client_id: body.client_id || '', playlist: body.playlist || ''}; save(); } return ok(DB.spotify || {client_id: '', playlist: ''}); }
   if (path === '/rower/sessions') return ok(DB.rower.filter(r => inRange(r.day, q)));
   return err(404, 'Unbekannt in der Testversion: ' + path);
 }
@@ -110,7 +111,7 @@ function handle(method, path, q, body) {
 const realFetch = window.fetch.bind(window);
 window.fetch = (url, opt = {}) => {
   const u = new URL(url, location.href);
-  if (!u.pathname.startsWith('/api/')) return realFetch(url, opt);
+  if (u.origin !== location.origin || !u.pathname.startsWith('/api/')) return realFetch(url, opt);
   let body = null; try { body = opt.body ? JSON.parse(opt.body) : null; } catch (e) {}
   return handle((opt.method || 'GET').toUpperCase(), u.pathname.slice(4), u.searchParams, body);
 };

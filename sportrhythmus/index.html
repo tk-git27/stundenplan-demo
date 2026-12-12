@@ -8,6 +8,7 @@
 <meta name="claude:search" content="Testversion einer persönlichen Trainingsseite: Tagesplan mit Sätzen zum Abhaken und Timer, Kraftraum-Tage, Wochenübersicht, Verlauf, Garmin-Gesundheitsdaten und Planeditor. Dunkle Oberfläche mit grünen Akzenten; Daten bleiben im Browser, Garmin- und Rudergerät-Werte sind Beispiele.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
+<link rel="preload" href="fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -28,11 +29,12 @@
     <div class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#05230f" stroke-width="2.6" stroke-linecap="round"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg></div>
     <h1>Sportrhythmus</h1>
   </div>
+  <a class="gear" href="#einstellungen" data-v="einstellungen" aria-label="Einstellungen" title="Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   <nav class="tabs" aria-label="Ansichten">
     <a href="#heute" data-v="heute">Heute</a><a href="#woche" data-v="woche">Woche</a><a href="#verlauf" data-v="verlauf">Verlauf</a><a href="#garmin" data-v="garmin">Garmin</a><a href="#plan" data-v="plan">Plan</a>
   </nav>
 </header>
-<a class="keybanner hidden" id="keybanner" href="#garmin"></a>
+<a class="keybanner hidden" id="keybanner" href="#einstellungen"></a>
 
 <section class="view" id="v-heute">
   <div class="strip" id="strip"></div>
@@ -41,8 +43,6 @@
   <details class="card fold-card" id="music">
     <summary><span>Musik</span><small id="mu-sub"></small></summary>
     <div id="mu-player"></div>
-    <form id="mu-form" autocomplete="off"><label class="f">Spotify-Link (Playlist, Album oder Song)<input type="text" id="mu-url" placeholder="https://open.spotify.com/playlist/…" spellcheck="false"></label><button class="btn3" type="submit">Speichern</button></form>
-    <p class="sub">Amazon Music lässt sich nicht einbetten: <a href="https://music.amazon.de/" target="_blank" rel="noopener">Amazon Music öffnen</a></p>
   </details>
 </section>
 
@@ -75,8 +75,19 @@
     </div>
     <div class="card"><h3>Aktivitäten</h3><div class="acts-list" id="g-acts"></div><button class="btn3 more" id="g-more">Alle anzeigen</button></div>
   </div>
+  <div class="card hidden" id="g-empty"><p class="sub">Noch nicht verbunden.</p><a class="btn3 lnk" href="#einstellungen">In den Einstellungen verbinden</a></div>
+</section>
+
+<section class="view" id="v-plan">
+  <div class="head"><div><h2>Plan</h2></div></div>
+  <div class="chips" id="dlist"></div>
+  <div class="card" id="editor"></div>
+</section>
+
+<section class="view" id="v-einstellungen">
+  <div class="head"><div><h2>Einstellungen</h2></div></div>
   <details class="card fold-card" id="g-key">
-    <summary><span>Verbindung</span><small id="g-keyshort"></small></summary>
+    <summary><span>Garmin</span><small id="g-keyshort"></small></summary>
     <p class="sub" id="g-keyinfo"></p>
     <form id="key-form" autocomplete="off">
       <label class="f">Neuer Schlüssel<input type="password" id="k-key" placeholder="hier einfügen" autocomplete="off" spellcheck="false" required></label>
@@ -85,13 +96,22 @@
     </form>
     <details class="howto"><summary>Wo bekomme ich den Schlüssel?</summary><ol><li>Am PC auf connect.garmin.com anmelden.</li><li>Kontoeinstellungen, persönlicher API-Schlüssel (Personal API).</li><li>Neuen Schlüssel mit Laufzeit 1 Jahr erzeugen, sofort kopieren und hier einfügen.</li></ol></details>
   </details>
-</section>
-
-<section class="view" id="v-plan">
-  <div class="head"><div><h2>Plan</h2></div></div>
-  <div class="chips" id="dlist"></div>
-  <div class="card" id="editor"></div>
-  <details class="card fold-card acct">
+  <details class="card fold-card" id="sp-card">
+    <summary><span>Spotify</span><small id="sp-short"></small></summary>
+    <div class="sp-login" id="sp-login"></div>
+    <form id="sp-form" autocomplete="off">
+      <label class="f">Lieblings-Playlist (Link)<input type="text" id="sp-pl" placeholder="https://open.spotify.com/playlist/…" spellcheck="false"></label>
+      <label class="f">Client-ID deiner Spotify-App<input type="text" id="sp-cid" placeholder="32 Zeichen" spellcheck="false" autocapitalize="none"></label>
+      <button class="btn3" type="submit">Speichern</button>
+    </form>
+    <details class="howto"><summary>Wie bekomme ich die Client-ID?</summary><ol>
+      <li>Auf <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> mit deinem Spotify-Konto anmelden und „Create app“ wählen.</li>
+      <li>Name beliebig, bei „Redirect URIs“ genau diese Adresse eintragen: <code id="sp-redir"></code></li>
+      <li>„Web API“ ankreuzen, speichern, dann die Client-ID kopieren und hier einfügen.</li>
+      <li>Danach auf diesem Gerät „Bei Spotify anmelden“ tippen. Am Handy und am PC je einmal.</li>
+    </ol><p>Nötig ist Spotify Premium. Die Seite steuert dann die Spotify-App (Handy, PC oder Lautsprecher) mit ganzen Songs, du bleibst dabei hier.</p></details>
+  </details>
+  <details class="card fold-card acct" id="acct">
     <summary><span>Konto &amp; Daten</span></summary>
     <div class="acts"><a class="btn3 lnk" href="/api/export">Alle Daten herunterladen</a><button class="btn3" id="logout">Abmelden</button></div>
     <form id="pw-form"><label class="f">Aktuelles Passwort<input type="password" id="pw-old" autocomplete="current-password" required></label><label class="f">Neues Passwort (mind. 10 Zeichen)<input type="password" id="pw-new" autocomplete="new-password" minlength="10" required></label><button class="btn3" type="submit">Passwort ändern</button></form>

@@ -33,7 +33,7 @@ async function api(method, path, body) {
   try { r = await fetch('/api' + path, opt); $('offline').classList.add('hidden'); }
   catch (e) { $('offline').classList.remove('hidden'); throw e; }
   if (r.status === 401 && !path.startsWith('/auth/')) { showLogin(); throw new Error('Nicht angemeldet'); }
-  if (!r.ok) { let m = 'Fehler ' + r.status; try { const j = await r.json(); if (typeof j.detail === 'string') m = j.detail; } catch (e) {} throw new Error(m); }
+  if (!r.ok) { let m = 'Fehler ' + r.status; try { const j = await r.json(); if (typeof j.detail === 'string') m = j.detail; else if (Array.isArray(j.detail) && j.detail[0]?.msg) m = j.detail[0].msg.replace(/^Value error, /, ''); } catch (e) {} throw new Error(m); }
   return r.status === 204 ? null : r.json();
 }
 const safe = p => p.catch(e => { toast(e.message || 'Speichern fehlgeschlagen'); throw e; });
@@ -67,7 +67,7 @@ async function loadAll() {
   S.base = plan.base; S.weeks = {}; if (plan.week) S.weeks[plan.week_start] = plan.week;
   S.gym = gym; S.days = days; S.gstatus = gstatus; S.log = {};
   log.forEach(e => { (S.log[e.day] = S.log[e.day] || {})[e.exercise] = {ty: e.ty, v: e.values}; });
-  await Promise.all([loadWeek(S.wk), loadSources(), loadGarmin()]);
+  await Promise.all([loadWeek(S.wk), loadSources(), loadGarmin(), loadSpotify()]);
 }
 async function loadWeek(w) {
   const k = ymd(wkStart(w));
@@ -143,6 +143,8 @@ function renderToday() {
   const isToday = k === ymd(today()), gymOn = !!S.days[k];
   let html = `<div class="day-head"><div><p>${isToday ? 'Heute · ' : ''}${DAYS[(date.getDay() + 6) % 7]} ${fmt(date)}</p><h2>${esc(d.t)}</h2></div>${d.x.length ? ring(c.t ? c.d / c.t : 0) : ''}</div>
     <button class="toggle" data-mode="${gymOn ? 'home' : 'gym'}" aria-pressed="${gymOn}"><span class="sw"></span>Kraftraum-Tag</button>`;
+  const w = L(k, WATCH)?.v[0];
+  if (w) html += `<div class="watch"><span>⌚ ${esc(w.name)} · ${w.min} min${w.hf ? ' · Ø ' + w.hf + ' bpm' : ''}</span><button class="unlink" data-unlink="1" aria-label="Verknüpfung lösen" title="Verknüpfung lösen">×</button></div>`;
   if (!d.x.length) html += '<p class="rest-msg">Regeneration: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
   else if (!c.d) html += '<p class="hint">Mit − + anpassen, mit ✓ abhaken.</p>';
   else if (c.d === c.t) html += '<p class="hint ok">Alles erledigt für heute. Stark!</p>';
@@ -248,6 +250,14 @@ function renderGarmin() {
   const st = S.gstatus || {}, g = S.garmin || {dailies: [], activities: []};
   $('g-sync').textContent = !st.configured ? 'Noch nicht verbunden' : st.error ? 'Abruf fehlgeschlagen: ' + st.error : st.last_ok ? 'Aktualisiert ' + new Date(st.last_ok).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) + ' Uhr' : 'Erster Abruf läuft gleich';
   $('g-now').classList.toggle('hidden', !st.configured);
+  renderKey();
+  const empty = !st.configured && !g.dailies.length;
+  $('g-body').classList.toggle('hidden', empty); $('g-empty').classList.toggle('hidden', !empty);
+  if (empty) return;
+  renderGarminData(g);
+}
+function renderKey() {
+  const st = S.gstatus || {};
   const fmtD = x => fmt(parse(x)) + parse(x).getFullYear(), bad = st.configured && st.error && /Schlüssel/.test(st.error);
   $('g-keyshort').textContent = !st.configured ? 'nicht verbunden' : bad ? 'Schlüssel ungültig' : st.key_source === 'env' ? 'Schlüssel aus .env' : `gültig bis ${fmtD(st.expires_on)}`;
   $('g-keyinfo').textContent = !st.configured ? 'Schlüssel einfügen, danach werden die Daten sofort abgerufen.'
@@ -256,9 +266,8 @@ function renderGarmin() {
   const need = !st.configured || st.remind || bad;
   $('g-key').classList.toggle('warn', !!(st.remind || bad));
   if (S.gkeyFor !== String(need)) { $('g-key').open = !!need; S.gkeyFor = String(need); }
-  const empty = !st.configured && !g.dailies.length;
-  $('g-body').classList.toggle('hidden', empty);
-  if (empty) return;
+}
+function renderGarminData(g) {
   const byDay = {}; g.dailies.forEach(d => byDay[d.day] = d);
   const t = today(), days = n => Array.from({length: n}, (_, i) => addDays(t, i - n + 1));
   const lastWith = f => { for (let i = 0; i < 7; i++) { const d = byDay[ymd(addDays(t, -i))]; if (d && f(d) != null) return d; } return null; };
@@ -275,9 +284,31 @@ function renderGarmin() {
   else { $('gcap').textContent = 'Pro Tag · 14 Tage · Linie = Ziel ' + de(goal); cols('g-cols', days(14).map(d => ({d, v: byDay[ymd(d)]?.steps ?? null})), goal, v => de(v) + ' Schritte'); }
   const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28)), show = S.gall ? acts : acts.slice(0, 5);
   $('g-acts').innerHTML = show.length ? show.map(a => { const dd = parse(a.day), p = dayPlan(dd);
-    const match = a.rowing ? p.x.some(x => x.ty === 'cardio') : /strength|training|fitness/.test(a.type || '') && p.k !== 'r';
-    return `<div class="act"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${match ? '<span class="pl">im Plan</span>' : ''}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
+    const m = linkTarget(a), on = m && isLinked(a);
+    const btn = !m ? '' : on ? `<button class="linked" data-day="${a.day}" title="Zum Tag">${chk}<span>verknüpft</span></button>`
+      : `<button class="btn3 sm" data-link="${a.id}" title="${esc(m.label)}">Verknüpfen</button>`;
+    return `<div class="act"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${btn}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
   $('g-more').classList.toggle('hidden', acts.length <= 5); $('g-more').textContent = S.gall ? 'Weniger anzeigen' : 'Alle ' + acts.length + ' anzeigen';
+}
+
+/* Garmin-Aktivität mit dem Plan des Tages verbinden:
+   Rudern → Ausdauer-Übung des Tages (Minuten, Meter, Puls), Krafttraining → der Tag selbst.
+   Abgehakt wird weiterhin von Hand in „Heute“. */
+const WATCH = {n: 'Uhr', ty: 'watch', sets: [0]};
+function linkTarget(a) {
+  const p = dayPlan(parse(a.day));
+  if (a.rowing) { const x = p.x.find(x => x.ty === 'cardio'); return x ? {x, label: 'Mit ' + x.n + ' verbinden'} : null; }
+  if (/strength|training|fitness|hiit|yoga|pilates/.test(a.type || '') && p.x.length) return {x: WATCH, label: 'Mit ' + p.t + ' verbinden'};
+  return null;
+}
+function isLinked(a) { const m = linkTarget(a), v = m && L(a.day, m.x)?.v[0]; return !!(v && v.gid === a.id); }
+function linkActivity(a) {
+  const m = linkTarget(a); if (!m) return;
+  const min = Math.round((a.duration_s || 0) / 60), hf = a.avg_hr ? Math.round(a.avg_hr) : null;
+  if (m.x === WATCH) putLog(a.day, WATCH, 0, {gid: a.id, name: a.name || 'Training', min, hf});
+  else { const v = Object.assign({}, val(a.day, m.x, 0) || {}); v.gid = a.id; v.min = min; if (hf) v.hf = hf; if (a.distance_m && v.m == null) v.m = Math.round(a.distance_m);
+    v.src = v.src && v.src.includes('rower') ? 'rower+garmin' : 'garmin'; putLog(a.day, m.x, 0, v); }
+  const dd = parse(a.day); toast('Verknüpft mit ' + DAYS[(dd.getDay() + 6) % 7] + ' ' + fmt(dd));
 }
 
 /* ---------- Plan ---------- */
@@ -360,7 +391,7 @@ function keepUnits(root) {
   const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT), re = /(\d) (h|min|m|km|s|bpm|kg|W|Wdh\.|Tage?n?|Wochen?|Schläge|Aktivitäten|Einheiten)(?=[\s.,·)/]|$)/g;
   for (let n; (n = w.nextNode());) if (re.test(n.data)) { re.lastIndex = 0; n.data = n.data.replace(re, '$1\u00a0$2'); }
 }
-const renderAll = () => { renderBanner(); renderToday(); renderWeek(); renderPlan(); const v = (location.hash || '#heute').slice(1); if (v === 'verlauf') renderHistory(); if (v === 'garmin') renderGarmin(); };
+const renderAll = () => { renderBanner(); renderToday(); renderWeek(); renderPlan(); renderMusic(); const v = (location.hash || '#heute').slice(1); if (v === 'verlauf') renderHistory(); if (v === 'garmin') renderGarmin(); if (v === 'einstellungen') renderSettings(); };
 
 /* ---------- Timer ---------- */
 let T = null;
@@ -401,7 +432,12 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b || b.closest('form')) return;
   const date = ymd(S.sel), d = dayPlan(S.sel);
   if (b.dataset.i && b.closest('#strip')) { S.sel = parse(b.dataset.i); renderToday(); return; }
-  if (b.dataset.day) { S.sel = parse(b.dataset.day); location.hash = 'heute'; renderToday(); return; }
+  if (b.dataset.day) { openDay(b.dataset.day); return; }
+  if (b.dataset.link) { const a = (S.garmin?.activities || []).find(a => String(a.id) === b.dataset.link); if (a) linkActivity(a); return; }
+  if (b.dataset.unlink) { putLog(date, WATCH, 0, null); toast('Verknüpfung gelöst'); return; }
+  if (b.dataset.sp) { spAction(b.dataset.sp, b); return; }
+  if (b.id === 'sp-in') { spLogin(); return; }
+  if (b.id === 'sp-out') { spLogout(); return; }
   if (b.dataset.mode) {
     if (b.dataset.mode === 'gym' && !S.days[date]) { S.days[date] = clone(S.gym); renderAll(); await safe(api('PUT', '/plan/day/' + date, S.days[date])); toast('Heute: Kraftraum'); }
     if (b.dataset.mode === 'home' && S.days[date]) { delete S.days[date]; renderAll(); await safe(api('DELETE', '/plan/day/' + date)); }
@@ -458,29 +494,156 @@ document.addEventListener('change', async ev => {
 document.addEventListener('keydown', ev => { if (T && ev.key === 'Escape') closeTimer(); });
 document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('dayopts')) S.dayopts = ev.target.open; }, true);
 
-/* ---------- Musik: Spotify-Player direkt in der Seite ---------- */
-const MU_KEY = 'sr_spotify';
-function spotifyEmbed(url) {  // open.spotify.com/(intl-de/)playlist/ID oder spotify:playlist:ID -> Einbettungs-Adresse
+/* ---------- Musik: Spotify ----------
+   Ohne Anmeldung: eingebetteter Player (oft nur 30-s-Vorschau).
+   Mit Anmeldung (eigene Spotify-App, PKCE ohne Geheimnis): die Seite steuert die
+   Spotify-App auf Handy, PC oder Lautsprecher mit ganzen Songs. Tokens bleiben je Gerät
+   im Browser, auf dem NAS liegen nur Client-ID und Lieblings-Playlist. */
+const SP_REDIR = 'https://tk-git27.github.io/stundenplan-demo/sportrhythmus/spotify-callback.html';
+const SP_SCOPE = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+const SP_TOK = 'sr_sp_tok', SP_PKCE = 'sr_sp_pkce';
+const ls = {get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+function spotifyRef(url) {  // Link oder URI → {type, id}
   const m = String(url || '').trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?|spotify:)(playlist|album|track|artist|show|episode)[/:]([A-Za-z0-9]{10,40})/);
-  return m ? `https://open.spotify.com/embed/${m[1]}/${m[2]}?theme=0` : null;
+  return m ? {type: m[1], id: m[2]} : null;
 }
+const spotifyEmbed = url => { const r = spotifyRef(url); return r ? `https://open.spotify.com/embed/${r.type}/${r.id}?theme=0` : null; };
+
+// SHA-256 in JS: crypto.subtle gibt es unter http:// (NAS im Heimnetz) nicht
+const SHA = (() => { const K = [], H = []; let n = 2, i = 0; const f = x => (x - Math.floor(x)) * 2 ** 32 | 0;
+  while (i < 64) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { if (i < 8) H[i] = f(Math.sqrt(n)); K[i] = f(Math.cbrt(n)); i++; } n++; } return {K, H}; })();
+function sha256(m) {
+  const l = m.length, nb = ((l + 72) >> 6) << 6, b = new Uint8Array(nb); b.set(m); b[l] = 0x80;
+  const dv = new DataView(b.buffer); dv.setUint32(nb - 4, l * 8);
+  const h = SHA.H.slice(), w = new Int32Array(64), r = (x, k) => x >>> k | x << (32 - k);
+  for (let o = 0; o < nb; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = w[i - 15], c = w[i - 2]; w[i] = w[i - 16] + (r(a, 7) ^ r(a, 18) ^ a >>> 3) + w[i - 7] + (r(c, 17) ^ r(c, 19) ^ c >>> 10) | 0; }
+    let [A, B, C, D, E, F, G, X] = h;
+    for (let i = 0; i < 64; i++) { const t1 = X + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & G)) + SHA.K[i] + w[i] | 0, t2 = (r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C)) | 0;
+      X = G; G = F; F = E; E = D + t1 | 0; D = C; C = B; B = A; A = t1 + t2 | 0; }
+    [A, B, C, D, E, F, G, X].forEach((v, i) => { h[i] = h[i] + v | 0; });
+  }
+  const out = new DataView(new ArrayBuffer(32)); h.forEach((v, i) => out.setInt32(i * 4, v)); return new Uint8Array(out.buffer);
+}
+const utf8 = t => new TextEncoder().encode(t);
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rnd = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
+
+async function loadSpotify() {
+  try { S.sp = await api('GET', '/settings/spotify'); } catch (e) { S.sp = S.sp || {client_id: '', playlist: ''}; }
+  const old = ls.get('sr_spotify') ?? (() => { try { return localStorage.getItem('sr_spotify'); } catch (e) { return null; } })();
+  if (old && !S.sp.playlist && spotifyRef(old)) {  // früher je Gerät gespeichert → einmalig aufs NAS übernehmen
+    try { S.sp = await api('PUT', '/settings/spotify', {...S.sp, playlist: old}); try { localStorage.removeItem('sr_spotify'); } catch (e) {} } catch (e) {}
+  }
+}
+const spTok = () => { const t = ls.get(SP_TOK); return t && S.sp && t.cid === S.sp.client_id ? t : null; };
+async function spToken(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error === 'invalid_grant' ? 'Spotify-Anmeldung abgelaufen, bitte neu anmelden' : 'Spotify-Anmeldung fehlgeschlagen');
+  const old = spTok() || {};
+  ls.set(SP_TOK, {cid: S.sp.client_id, at: j.access_token, rt: j.refresh_token || old.rt, exp: Date.now() + (j.expires_in || 3600) * 1000});
+}
+async function spLogin() {
+  if (!S.sp?.client_id) { toast('Erst die Client-ID speichern'); return; }
+  const ver = rnd(48), st = rnd(12) + '.' + b64u(utf8(location.origin + location.pathname));
+  ls.set(SP_PKCE, {ver, st, cid: S.sp.client_id});
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({client_id: S.sp.client_id, response_type: 'code', redirect_uri: SP_REDIR,
+    code_challenge_method: 'S256', code_challenge: b64u(sha256(utf8(ver))), state: st, scope: SP_SCOPE});
+}
+function spLogout() { ls.set(SP_TOK, null); S.spState = null; renderMusic(); renderSettings(); toast('Spotify auf diesem Gerät abgemeldet'); }
+async function spCallback() {  // Rücksprung von der Anmeldung: #spcb&code=…&state=…
+  if (!location.hash.startsWith('#spcb&')) return;
+  const q = new URLSearchParams(location.hash.slice(6)), pk = ls.get(SP_PKCE);
+  history.replaceState(null, '', location.pathname + location.search + '#einstellungen');
+  ls.set(SP_PKCE, null);
+  if (!pk || q.get('state') !== pk.st) { toast('Spotify-Anmeldung ungültig, bitte erneut starten'); return; }
+  if (!q.get('code')) { toast('Spotify-Anmeldung abgebrochen'); return; }
+  try { await spToken({grant_type: 'authorization_code', code: q.get('code'), redirect_uri: SP_REDIR, client_id: pk.cid, code_verifier: pk.ver}); toast('Spotify verbunden'); }
+  catch (e) { toast(e.message); }
+}
+async function spApi(method, path, body, retry = true) {
+  let t = spTok(); if (!t) throw new Error('Nicht bei Spotify angemeldet');
+  if (t.exp < Date.now() + 60e3) { await spToken({grant_type: 'refresh_token', refresh_token: t.rt, client_id: t.cid}); t = spTok(); }
+  const r = await fetch('https://api.spotify.com/v1' + path, {method, headers: {Authorization: 'Bearer ' + t.at, ...(body ? {'Content-Type': 'application/json'} : {})}, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401 && retry) { ls.set(SP_TOK, {...t, exp: 0}); return spApi(method, path, body, false); }
+  if (r.status === 204 || r.status === 202) return null;
+  const j = await r.json().catch(() => null);
+  if (!r.ok) { const why = j?.error?.reason || ''; throw new Error(why === 'PREMIUM_REQUIRED' || r.status === 403 && /premium/i.test(j?.error?.message || '') ? 'Dafür braucht Spotify Premium'
+    : why === 'NO_ACTIVE_DEVICE' || r.status === 404 ? 'Kein Spotify-Gerät aktiv: Spotify-App kurz öffnen' : 'Spotify: ' + (j?.error?.message || 'Fehler ' + r.status)); }
+  return j;
+}
+async function spRefresh() {
+  if (!spTok()) return;
+  try { const [player, dev] = await Promise.all([spApi('GET', '/me/player'), spApi('GET', '/me/player/devices')]); S.spState = {player, devices: dev?.devices || []}; S.spErr = null; }
+  catch (e) { S.spErr = e.message; if (/neu anmelden/.test(e.message)) ls.set(SP_TOK, null); }
+  renderMusic();
+}
+let spTimer = null;
+function spPoll() {  // nur abfragen, solange die Musik-Karte offen und die Seite sichtbar ist
+  const on = spTok() && $('music').open && curView === 'heute' && !document.hidden;
+  if (on && !spTimer) { spRefresh(); spTimer = setInterval(spRefresh, 5000); }
+  if (!on && spTimer) { clearInterval(spTimer); spTimer = null; }
+}
+$('music').addEventListener('toggle', spPoll);
+document.addEventListener('visibilitychange', spPoll);
+const ico = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+const IC = {play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z', next: 'M6 6l8.5 6L6 18zM16 6h2v12h-2z', prev: 'M18 6l-8.5 6 8.5 6zM6 6h2v12H6z'};
+async function spAction(a, btn) {
+  const st = S.spState || {}, p = st.player, dev = $('sp-dev')?.value || p?.device?.id;
+  btn.disabled = true;
+  try {
+    if (a === 'toggle') await spApi('PUT', '/me/player/' + (p?.is_playing ? 'pause' : 'play') + (!p && dev ? '?device_id=' + dev : ''));
+    else if (a === 'next' || a === 'prev') await spApi('POST', '/me/player/' + (a === 'next' ? 'next' : 'previous'));
+    else if (a === 'pl') { const r = spotifyRef(S.sp.playlist); if (!r) { toast('Erst eine Playlist in den Einstellungen hinterlegen'); return; }
+      await spApi('PUT', '/me/player/play' + (dev ? '?device_id=' + dev : ''), r.type === 'track' || r.type === 'episode' ? {uris: [`spotify:${r.type}:${r.id}`]} : {context_uri: `spotify:${r.type}:${r.id}`}); }
+    else if (a === 'dev') { if (dev) await spApi('PUT', '/me/player', {device_ids: [dev], play: !!p?.is_playing}); }
+    setTimeout(spRefresh, 400);
+  } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+  if (a === 'ref') spRefresh();
+}
+document.addEventListener('change', ev => { if (ev.target.id === 'sp-dev' && S.spState?.player) spAction('dev', ev.target); });
 function renderMusic() {
-  let url = ''; try { url = localStorage.getItem(MU_KEY) || ''; } catch (e) {}
-  const src = spotifyEmbed(url), box = $('mu-player'), cur = box.querySelector('iframe');
-  $('mu-sub').textContent = src ? 'Spotify' : 'Spotify-Link hinterlegen';
-  $('mu-url').value = url;
-  if (!src) { box.innerHTML = ''; return; }
+  const box = $('mu-player'), sp = S.sp || {}, tok = spTok();
+  if (tok) {
+    const st = S.spState, p = st?.player, it = p?.item, devs = st?.devices || [];
+    $('mu-sub').textContent = it ? (p.is_playing ? '♪ ' : '') + it.name : 'Spotify';
+    if (!st) { box.innerHTML = '<p class="sub">Lade Spotify …</p>'; return; }
+    const img = it?.album?.images?.slice(-1)[0]?.url || it?.images?.slice(-1)[0]?.url;
+    const now = it ? `<div class="sp-now">${img ? `<img src="${esc(img)}" alt="" width="56" height="56">` : '<span class="sp-ph"></span>'}<div><b>${esc(it.name)}</b><small>${esc((it.artists || []).map(a => a.name).join(', ') || it.show?.name || '')}</small></div></div>` : '';
+    const sel = devs.length ? `<label class="f sp-devl">Abspielen auf<select id="sp-dev">${devs.map(d => `<option value="${esc(d.id)}"${d.is_active ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : '';
+    box.innerHTML = now + (devs.length || p ? `<div class="sp-ctl"><button class="ic" data-sp="prev" aria-label="Zurück">${ico(IC.prev)}</button><button class="ic play" data-sp="toggle" aria-label="${p?.is_playing ? 'Pause' : 'Abspielen'}">${ico(p?.is_playing ? IC.pause : IC.play)}</button><button class="ic" data-sp="next" aria-label="Weiter">${ico(IC.next)}</button></div>` : '')
+      + (devs.length ? `<div class="sp-row">${sel}${sp.playlist ? '<button class="btn3" data-sp="pl">Playlist starten</button>' : ''}</div>`
+        : `<p class="sub">Kein Spotify-Gerät aktiv. Öffne kurz die Spotify-App, dann erscheint sie hier.</p><button class="btn3" data-sp="ref">Neu suchen</button>`)
+      + (S.spErr ? `<p class="sub warn">${esc(S.spErr)}</p>` : '');
+    return;
+  }
+  const src = spotifyEmbed(sp.playlist), cur = box.querySelector('iframe');
+  $('mu-sub').textContent = src ? 'Spotify' : 'nicht eingerichtet';
+  if (!src) { box.innerHTML = '<p class="sub">Playlist und Spotify-Anmeldung findest du in den <a href="#einstellungen">Einstellungen</a>.</p>'; return; }
   if (cur && cur.src === src) return;  // laufende Wiedergabe nicht unterbrechen
-  box.innerHTML = `<iframe title="Spotify-Player" src="${esc(src)}" width="100%" height="152" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
+  box.innerHTML = `<iframe title="Spotify-Player" src="${esc(src)}" width="100%" height="152" frameborder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe><p class="sub">Nur 30 Sekunden? <a href="#einstellungen">Spotify verbinden</a> für ganze Songs.</p>`;
 }
-$('mu-form').addEventListener('submit', ev => {
+function renderSettings() {
+  renderKey();
+  const sp = S.sp || {}, tok = spTok();
+  $('sp-short').textContent = tok ? 'verbunden' : sp.client_id ? 'nicht angemeldet' : 'nicht eingerichtet';
+  $('sp-login').innerHTML = !sp.client_id ? '' : tok ? '<p class="sub">Auf diesem Gerät angemeldet.</p><button class="btn3" id="sp-out">Abmelden</button>'
+    : '<button class="btn" id="sp-in">Bei Spotify anmelden</button>';
+  if (document.activeElement !== $('sp-pl')) $('sp-pl').value = sp.playlist || '';
+  if (document.activeElement !== $('sp-cid')) $('sp-cid').value = sp.client_id || '';
+  $('sp-redir').textContent = SP_REDIR;
+  if (S.spFor !== String(!!sp.client_id)) { $('sp-card').querySelector('.howto').open = !sp.client_id; S.spFor = String(!!sp.client_id); }
+}
+$('sp-form').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const v = $('mu-url').value.trim();
-  if (v && !spotifyEmbed(v)) { toast('Bitte einen Link von open.spotify.com einfügen'); return; }
-  try { if (v) localStorage.setItem(MU_KEY, v); else localStorage.removeItem(MU_KEY); } catch (e) {}
-  renderMusic(); toast(v ? 'Musik gespeichert' : 'Musik entfernt');
+  const body = {client_id: $('sp-cid').value.trim(), playlist: $('sp-pl').value.trim()};
+  if (body.playlist && !spotifyRef(body.playlist)) { toast('Bitte einen Link von open.spotify.com einfügen'); return; }
+  try { S.sp = await api('PUT', '/settings/spotify', body); S.spState = null; renderSettings(); renderMusic(); toast('Gespeichert'); }
+  catch (e) { toast(e.message); }
 });
-renderMusic();
 
 /* ---------- Login & Start ---------- */
 function showLogin() { $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('l-user').focus(); }
@@ -505,12 +668,23 @@ $('pw-form').addEventListener('submit', async ev => {
   try { await api('POST', '/auth/password', {current_password: $('pw-old').value, new_password: $('pw-new').value}); toast('Passwort geändert, bitte neu anmelden'); showLogin(); }
   catch (e) { toast(e.message); }
 });
+const VIEWS = ['heute', 'woche', 'verlauf', 'garmin', 'plan', 'einstellungen'];
+let curView = null;
 function route() {
-  const v = (location.hash || '#heute').slice(1), ok = ['heute', 'woche', 'verlauf', 'garmin', 'plan'].includes(v) ? v : 'heute';
-  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + ok));
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === ok));
-  if (ok === 'verlauf') renderHistory(); if (ok === 'garmin') renderGarmin();
+  const v = (location.hash || '#heute').slice(1), ok = VIEWS.includes(v) ? v : 'heute';
+  if (ok !== curView) {  // nur beim echten Wechsel umschalten und nach oben springen
+    document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + ok));
+    document.querySelectorAll('.tabs a, .gear').forEach(a => a.classList.toggle('on', a.dataset.v === ok));
+    if (curView) window.scrollTo(0, 0);
+    curView = ok;
+  }
+  if (ok === 'verlauf') renderHistory(); if (ok === 'garmin') renderGarmin(); if (ok === 'einstellungen') renderSettings();
+  spPoll();
 }
+// Woche → Tag: Tag auswählen und in „Heute“ öffnen
+function openDay(k) { S.sel = parse(k); renderToday(); if (location.hash !== '#heute') location.hash = 'heute'; else window.scrollTo(0, 0); }
+// Tipp auf „Heute“ führt immer zum heutigen Tag zurück
+document.querySelector('.tabs a[data-v="heute"]').addEventListener('click', () => { if (S.sel && ymd(S.sel) !== ymd(today())) { S.sel = today(); renderToday(); } });
 window.addEventListener('hashchange', route);
 let lastDay = ymd(today());
 async function refresh() {  // beim Zurückkehren zur App neu laden (anderes Gerät, neuer Tag)
@@ -521,11 +695,12 @@ document.addEventListener('visibilitychange', refresh);
 async function start() {
   S.sel = today();
   await loadAll();
+  await spCallback();
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   renderAll(); route();
 }
 // nach jedem Neuzeichnen Einheiten zusammenhalten
 const withUnits = f => (...a) => { const r = f(...a); keepUnits($('app')); return r; };
-renderToday = withUnits(renderToday); renderWeek = withUnits(renderWeek); renderPlan = withUnits(renderPlan); renderHistory = withUnits(renderHistory); renderGarmin = withUnits(renderGarmin);
+renderSettings = withUnits(renderSettings); renderToday = withUnits(renderToday); renderWeek = withUnits(renderWeek); renderPlan = withUnits(renderPlan); renderHistory = withUnits(renderHistory); renderGarmin = withUnits(renderGarmin);
 (async () => { try { await api('GET', '/auth/me'); await start(); } catch (e) { if (!$('app').classList.contains('hidden')) return; showLogin(); } })();
 }
