@@ -56,10 +56,10 @@ const val = (date, x, s) => { const l = L(date, x); return l && l.v[s] != null ?
 // Ausdauer zählt erst als erledigt, wenn abgehakt, nicht schon beim Eintragen oder Übernehmen
 const isDone = (date, x, s) => { const v = val(date, x, s); return x.ty === 'cardio' ? !!(v && v.done) : v != null; };
 const exDone = (date, x) => x.sets.every((_, s) => isDone(date, x, s));
-// „Nur abhaken“-Übungen (Yoga) zählen ab ihrem Start mit, machen aber aus einem Ruhetag keinen Trainingstag
-const YOGA_FROM = '2026-12-12', isCheck = x => x.ty === 'check';
+// „Nur abhaken“-Übungen (Yoga) zählen bei den Prozenten des Tages mit, machen aber aus einem Ruhetag keinen Trainingstag
+const isCheck = x => x.ty === 'check';
 const real = d => d.x.filter(x => !isCheck(x));
-function cnt(date, onlyReal) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d.x.filter(x => !isCheck(x) || (!onlyReal && k >= YOGA_FROM)).forEach(x => x.sets.forEach((_, s) => { t++; if (isDone(k, x, s)) n++; })); return {t, d: n}; }
+function cnt(date, onlyReal) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d.x.filter(x => !onlyReal || !isCheck(x)).forEach(x => x.sets.forEach((_, s) => { t++; if (isDone(k, x, s)) n++; })); return {t, d: n}; }
 
 async function loadAll() {
   const t = today(), from = addDays(mondayOf(t), -7 * 8), to = addDays(mondayOf(t), 13);
