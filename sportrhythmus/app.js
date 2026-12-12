@@ -105,7 +105,10 @@ async function putLog(date, x, s, v) {
   if (l.v.every(a => a == null)) delete S.log[date][x.n];
   renderAll();
   checkBest(date, x, l.v);
-  const body = {exercise: x.n, ty: x.ty, values: l.v.slice()}, key = date + '|' + x.n;
+  await persist(date, x.n, x.ty, l.v);
+}
+async function persist(date, name, ty, values) {
+  const body = {exercise: name, ty, values: values.slice()}, key = date + '|' + name;
   await safe(queued(key, () => api('PUT', '/log/' + date, body).then(r => { setOutbox(key, null); return r; }, e => {
     if (!e.offline) throw e;
     setOutbox(key, {date, body}); toast('Keine Verbindung: wird später gespeichert'); return null; })));
@@ -220,8 +223,6 @@ function renderToday() {
   const isToday = k === ymd(today()), gymOn = !!S.days[k];
   let html = `<div class="day-head"><div><p>${isToday ? 'Heute · ' : ''}${DAYS[(date.getDay() + 6) % 7]} ${fmt(date)}</p><h2>${esc(d.t)}</h2></div>${d.x.length ? ring(c.t ? c.d / c.t : 0) : ''}</div>
     <button class="toggle" data-mode="${gymOn ? 'home' : 'gym'}" aria-pressed="${gymOn}"><span class="sw"></span>Kraftraum-Tag</button>`;
-  const w = L(k, WATCH)?.v[0];
-  if (w) html += `<div class="watch"><span>⌚ ${esc(w.name)} · ${w.min} min${w.hf ? ' · Ø ' + w.hf + ' bpm' : ''}</span><button class="unlink" data-unlink="1" aria-label="Verknüpfung lösen" title="Verknüpfung lösen">×</button></div>`;
   if (!d.x.length) html += '<p class="rest-msg">Regeneration: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
   else if (!c.d) html += '<p class="hint">Mit − + anpassen, mit ✓ abhaken.</p>';
   else if (c.d === c.t) html += '<p class="hint ok">Alles erledigt für heute. Stark!</p>';
@@ -235,7 +236,9 @@ function renderToday() {
     const kg = x.kg ? exKg(k, x, e) : null;
     html += `<div class="ex"><div class="ex-h"><div><h3>${esc(x.n)}</h3><p>${esc(setLine(x))}${x.note ? ' · ' + esc(x.note) : ''}${song}</p></div>
       ${x.kg ? `<div class="kg"><button data-kgx="${e}|-1" aria-label="leichter">−</button><output aria-label="Gewicht">${kg != null ? de(kg, kg % 1 ? 1 : 0) + ' kg' : '– kg'}</output><button data-kgx="${e}|1" aria-label="schwerer">+</button></div>` : ''}
+      ${freeActs(k).length ? `<button class="ex-watch${S.pickx === k + '|' + e ? ' on' : ''}" data-pickx="${e}" aria-label="Mit Garmin-Aktivität verknüpfen" title="Mit Garmin-Aktivität verknüpfen">${watchIc}</button>` : ''}
       ${dn ? `<button class="ex-close" data-fold="${esc(fk)}" aria-expanded="true" aria-label="Einklappen" title="Einklappen">${chev(true)}</button>` : ''}</div>`;
+    html += exLinks(k, x, e);
     if (x.ty === 'cardio') {
       const v = val(k, x, 0) || {}, src = merged(sourcesFor(k));
       html += `<div class="cardio" data-e="${e}"><label class="u"><input type="number" inputmode="numeric" data-c="min" value="${esc(v.min ?? '')}" placeholder="${x.sets[0]}" aria-label="Minuten"><span>min</span></label><label class="u"><input type="number" inputmode="numeric" data-c="m" value="${esc(v.m ?? '')}" placeholder="–" aria-label="Meter"><span>m</span></label><label class="u"><input type="number" inputmode="numeric" data-c="hf" value="${esc(v.hf ?? '')}" placeholder="–" aria-label="Durchschnittspuls"><span>bpm</span></label>
@@ -365,31 +368,44 @@ function renderGarminData(g) {
   else { $('gcap').textContent = 'Pro Tag · 14 Tage · Linie = Ziel ' + de(goal); cols('g-cols', days(14).map(d => ({d, v: byDay[ymd(d)]?.steps ?? null})), goal, v => de(v) + ' Schritte'); }
   const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28)), show = S.gall ? acts : acts.slice(0, 5);
   $('g-acts').innerHTML = show.length ? show.map(a => { const dd = parse(a.day), p = dayPlan(dd);
-    const m = linkTarget(a), on = m && isLinked(a);
-    const btn = !m ? '' : on ? `<button class="linked" data-day="${a.day}" title="Zum Tag">${chk}<span>verknüpft</span></button>`
-      : `<button class="btn3 sm" data-link="${a.id}" title="${esc(m.label)}">Verknüpfen</button>`;
-    return `<div class="act"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${btn}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
+    const lk = linkOf(a), picking = S.pick === a.id;
+    const btn = lk ? `<button class="linked" data-day="${a.day}" title="Zum Tag">${chk}<span>${esc(lk.ex)}</span></button>`
+      : p.x.length ? `<button class="btn3 sm${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}">Verknüpfen</button>` : '';
+    const pick = picking && !lk ? `<div class="pick"><span>Mit welcher Übung?</span>${p.x.map((x, i) => `<button class="chip" data-lk="${a.id}|${i}">${esc(x.n)}</button>`).join('')}</div>` : '';
+    return `<div class="act"><div class="act-r"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${btn}</div>${pick}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
   $('g-more').classList.toggle('hidden', acts.length <= 5); $('g-more').textContent = S.gall ? 'Weniger anzeigen' : 'Alle ' + acts.length + ' anzeigen';
 }
 
-/* Garmin-Aktivität mit dem Plan des Tages verbinden:
-   Rudern → Ausdauer-Übung des Tages (Minuten, Meter, Puls), Krafttraining → der Tag selbst.
-   Abgehakt wird weiterhin von Hand in „Heute“. */
-const WATCH = {n: 'Uhr', ty: 'watch', sets: [0]};
-function linkTarget(a) {
-  const p = dayPlan(parse(a.day));
-  if (a.rowing) { const x = p.x.find(x => x.ty === 'cardio'); return x ? {x, label: 'Mit ' + x.n + ' verbinden'} : null; }
-  if (/strength|training|fitness|hiit|yoga|pilates/.test(a.type || '') && p.x.length) return {x: WATCH, label: 'Mit ' + p.t + ' verbinden'};
-  return null;
+/* Garmin-Aktivität mit einer Übung des Plans verbinden.
+   Alle Verknüpfungen eines Tages stehen im Eintrag „Uhr“ (ty watch): [{gid, ex, name, min, hf, m}].
+   Bei Ausdauer-Übungen werden Minuten, Meter und Puls zusätzlich übernommen. Abhaken bleibt Handarbeit. */
+const WATCH = 'Uhr';
+const watchIc = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l1-3h4l1 3M9 18l1 3h4l1-3M12 9.5V12l1.5 1.5"/></svg>';
+const links = day => ((S.log[day] || {})[WATCH]?.v || []).filter(l => l && l.ex);
+const linkOf = a => links(a.day).find(l => l.gid === a.id);
+const actsOn = day => (S.garmin?.activities || []).filter(a => a.day === day);
+const freeActs = day => actsOn(day).filter(a => !linkOf(a));
+const actLine = l => `${esc(l.name)} · ${l.min} min${l.m ? ' · ' + de(l.m) + ' m' : ''}${l.hf ? ' · Ø ' + l.hf + ' bpm' : ''}`;
+function saveLinks(day, arr) {
+  arr = arr.slice(-10); const d = (S.log[day] = S.log[day] || {});
+  if (arr.length) d[WATCH] = {ty: 'watch', v: arr}; else delete d[WATCH];
+  renderAll(); return persist(day, WATCH, 'watch', arr.length ? arr : [null]);
 }
-function isLinked(a) { const m = linkTarget(a), v = m && L(a.day, m.x)?.v[0]; return !!(v && v.gid === a.id); }
-function linkActivity(a) {
-  const m = linkTarget(a); if (!m) return;
-  const min = Math.round((a.duration_s || 0) / 60), hf = a.avg_hr ? Math.round(a.avg_hr) : null;
-  if (m.x === WATCH) putLog(a.day, WATCH, 0, {gid: a.id, name: a.name || 'Training', min, hf});
-  else { const v = Object.assign({}, val(a.day, m.x, 0) || {}); v.gid = a.id; v.min = min; if (hf) v.hf = hf; if (a.distance_m && v.m == null) v.m = Math.round(a.distance_m);
-    v.src = v.src && v.src.includes('rower') ? 'rower+garmin' : 'garmin'; putLog(a.day, m.x, 0, v); }
-  const dd = parse(a.day); toast('Verknüpft mit ' + DAYS[(dd.getDay() + 6) % 7] + ' ' + fmt(dd));
+function linkActivity(a, x) {
+  const l = {gid: a.id, ex: x.n, name: a.name || 'Aktivität', min: Math.round((a.duration_s || 0) / 60)};
+  if (a.avg_hr) l.hf = Math.round(a.avg_hr); if (a.distance_m) l.m = Math.round(a.distance_m);
+  S.pick = null; S.pickx = null;
+  saveLinks(a.day, links(a.day).filter(o => o.gid !== a.id).concat([l]));
+  if (x.ty === 'cardio') { const v = Object.assign({}, val(a.day, x, 0) || {}); v.gid = a.id; v.min = l.min; if (l.hf) v.hf = l.hf; if (l.m && v.m == null) v.m = l.m;
+    v.src = v.src && v.src.includes('rower') ? 'rower+garmin' : 'garmin'; putLog(a.day, x, 0, v); }
+  toast('Verknüpft mit ' + x.n);
+}
+function unlinkActivity(day, gid) { saveLinks(day, links(day).filter(o => o.gid !== gid)); toast('Verknüpfung gelöst'); }
+function exLinks(day, x, e) {  // in der Übungskarte: verknüpfte Aktivitäten und ggf. Auswahl
+  let h = links(day).filter(l => l.ex === x.n).map(l => `<div class="watch"><span>⌚ ${actLine(l)}</span><button class="unlink" data-unlink="${l.gid}" aria-label="Verknüpfung lösen" title="Verknüpfung lösen">×</button></div>`).join('');
+  if (S.pickx === day + '|' + e) { const fr = freeActs(day);
+    h += `<div class="pick"><span>Welche Aktivität?</span>${fr.map(a => `<button class="chip" data-lk="${a.id}|${e}">${esc(a.name || a.type)} · ${Math.round((a.duration_s || 0) / 60)} min</button>`).join('')}</div>`; }
+  return h;
 }
 
 /* ---------- Plan ---------- */
@@ -520,8 +536,10 @@ document.addEventListener('click', async ev => {
   const date = ymd(S.sel), d = dayPlan(S.sel);
   if (b.dataset.i && b.closest('#strip')) { S.sel = parse(b.dataset.i); renderToday(); return; }
   if (b.dataset.day) { openDay(b.dataset.day); return; }
-  if (b.dataset.link) { const a = (S.garmin?.activities || []).find(a => String(a.id) === b.dataset.link); if (a) linkActivity(a); return; }
-  if (b.dataset.unlink) { putLog(date, WATCH, 0, null); toast('Verknüpfung gelöst'); return; }
+  if (b.dataset.link) { const id = +b.dataset.link; S.pick = S.pick === id ? null : id; renderGarmin(); return; }
+  if (b.dataset.pickx) { const k = date + '|' + b.dataset.pickx; S.pickx = S.pickx === k ? null : k; renderToday(); return; }
+  if (b.dataset.lk) { const [id, i] = b.dataset.lk.split('|').map(Number), a = (S.garmin?.activities || []).find(a => a.id === id); if (a) { const x = dayPlan(parse(a.day)).x[i]; if (x) linkActivity(a, x); } return; }
+  if (b.dataset.unlink) { unlinkActivity(date, +b.dataset.unlink); return; }
   if (b.dataset.sp) { spAction(b.dataset.sp, b); return; }
   if (b.id === 'sp-in') { spLogin(); return; }
   if (b.id === 'sp-out') { spLogout(); return; }
@@ -772,10 +790,19 @@ function route() {
   spPoll();
 }
 // Woche → Tag: Tag auswählen und in „Heute“ öffnen
-function openDay(k) { S.sel = parse(k); renderToday(); if (location.hash !== '#heute') location.hash = 'heute'; else window.scrollTo(0, 0); }
+function openDay(k) { S.sel = parse(k); renderToday(); if (location.hash !== '#heute') go('heute'); else window.scrollTo(0, 0); }
 // Tipp auf „Heute“ führt immer zum heutigen Tag zurück
 document.querySelector('.tabs a[data-v="heute"]').addEventListener('click', () => { if (S.sel && ymd(S.sel) !== ymd(today())) { S.sel = today(); renderToday(); } });
 window.addEventListener('hashchange', route);
+// Interne Links ohne echte Navigation wechseln: im installierten App-Fenster löst ein
+// Anker-Sprung sonst ein sichtbares Neuzeichnen aus
+function go(v) { if (location.hash !== '#' + v) history.pushState(null, '', '#' + v); route(); }
+window.addEventListener('popstate', route);
+document.addEventListener('click', ev => {
+  const a = ev.target.closest && ev.target.closest('a[href^="#"]'); if (!a || ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey) return;
+  const v = a.getAttribute('href').slice(1); if (!VIEWS.includes(v)) return;
+  ev.preventDefault(); go(v);
+}, true);
 let lastDay = ymd(today());
 window.addEventListener('online', () => refresh());
 async function refresh() {  // beim Zurückkehren zur App neu laden (anderes Gerät, neuer Tag)

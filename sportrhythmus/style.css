@@ -313,5 +313,23 @@ body.pausing .toast{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 64px)}
 .setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px}
 .setrow label{font-weight:600}
 .setrow select{width:auto;min-width:6.5em}
+
+/* Garmin-Aktivität ↔ Übung */
+.act{display:block}
+.act>.act-r{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:10px}
+.act-r>div{display:flex;flex-direction:column}
+.linked span{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn3.sm.on{color:var(--ink);border-color:var(--mu)}
+.act .pick,.pick{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.pick span{width:100%;font-size:13px;color:var(--sub)}
+.chip{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:999px;padding:6px 12px;min-height:40px;font-size:14px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip:hover{border-color:var(--ac)}
+.ex-h .ex-watch{width:40px;height:40px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--sub);cursor:pointer}
+.ex-h .ex-watch:hover,.ex-h .ex-watch.on{color:var(--ac)}
+.ex-h>div:first-child{flex:1}
+.ex .watch{margin:6px 0 4px}
+.ex-h h3{hyphens:auto;overflow-wrap:anywhere}
+@media(max-width:360px){.ex-h{gap:6px}.ex-h .ex-watch{width:32px}}
+html{overscroll-behavior-y:contain}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}
