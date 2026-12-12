@@ -103,6 +103,15 @@ function handle(method, path, q, body) {
   if (path === '/garmin/dashboard') { const end = q.get('end'), start = ymd(addDays(parse(end), -(+q.get('days') || 28) + 1));
     return ok({dailies: Object.values(DB.dailies).filter(d => d.day >= start && d.day <= end).sort((a, b) => a.day < b.day ? -1 : 1),
       activities: DB.acts.filter(a => a.day >= start && a.day <= end).sort((a, b) => a.start < b.start ? 1 : -1)}); }
+  if (path === '/log/bests') { const out = {}, n = v => v && typeof v === 'object' ? (v.v ?? v.m) : v;
+    Object.keys(DB.log).sort().forEach(d => Object.entries(DB.log[d]).forEach(([ex, e]) => { const vs = e.v || []; let b = null;
+      if (e.ty === 'watch') return;
+      if (e.ty === 'cardio') { const c = vs[0] || {}; b = c.m > 0 ? [c.m, 'm'] : c.min > 0 ? [c.min, 'min'] : null; }
+      else { const kg = vs.filter(v => v && typeof v === 'object' && typeof v.kg === 'number').map(v => v.kg); const ns = vs.map(n).filter(v => typeof v === 'number' && v > 0);
+        b = kg.length && Math.max(...kg) > 0 ? [Math.max(...kg), 'kg'] : ns.length ? [Math.max(...ns), e.ty === 'reps' ? 'Wdh.' : e.ty === 'dist' ? 'm' : 's'] : null; }
+      if (!b) return; const c = out[ex];
+      if (!c || (b[1] === c.unit && b[0] > c.v) || (b[1] === 'kg' && c.unit !== 'kg')) out[ex] = {exercise: ex, ty: e.ty, v: b[0], unit: b[1], day: d}; }));
+    return ok(Object.values(out)); }
   if (path === '/settings/spotify') { if (method === 'PUT') { if (body.client_id && !/^[0-9a-fA-F]{32}$/.test(body.client_id)) return err(422, 'Client-ID besteht aus 32 Zeichen (0–9, a–f)'); DB.spotify = {client_id: body.client_id || '', playlist: body.playlist || ''}; save(); } return ok(DB.spotify || {client_id: '', playlist: ''}); }
   if (path === '/rower/sessions') return ok(DB.rower.filter(r => inRange(r.day, q)));
   return err(404, 'Unbekannt in der Testversion: ' + path);

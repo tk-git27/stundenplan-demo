@@ -60,10 +60,11 @@ function cnt(date) { const d = dayPlan(date), k = ymd(date); let t = 0, n = 0; d
 
 async function loadAll() {
   const t = today(), from = addDays(mondayOf(t), -7 * 8), to = addDays(mondayOf(t), 13);
-  const [plan, gym, days, log, gstatus] = await Promise.all([
+  const [plan, gym, days, log, gstatus, bests] = await Promise.all([
     api('GET', '/plan?week=' + ymd(t)), api('GET', '/plan/gym'),
     api('GET', `/plan/days?start=${ymd(from)}&end=${ymd(to)}`),
-    api('GET', `/log?start=${ymd(from)}&end=${ymd(to)}`), api('GET', '/garmin/status')]);
+    api('GET', `/log?start=${ymd(from)}&end=${ymd(to)}`), api('GET', '/garmin/status'), api('GET', '/log/bests').catch(() => [])]);
+  S.bests = {}; bests.forEach(b => { S.bests[b.exercise] = b; });
   S.base = plan.base; S.weeks = {}; if (plan.week) S.weeks[plan.week_start] = plan.week;
   S.gym = gym; S.days = days; S.gstatus = gstatus; S.log = {};
   log.forEach(e => { (S.log[e.day] = S.log[e.day] || {})[e.exercise] = {ty: e.ty, v: e.values}; });
@@ -71,6 +72,17 @@ async function loadAll() {
   Object.values(outbox()).forEach(o => { const d = (S.log[o.date] = S.log[o.date] || {}); if (o.body.values.every(v => v == null)) delete d[o.body.exercise]; else d[o.body.exercise] = {ty: o.body.ty, v: o.body.values}; });
   flushOutbox();
   await Promise.all([loadWeek(S.wk), loadSources(), loadGarmin(), loadSpotify()]);
+  saveCache();
+}
+/* Letzter Stand im Browser, damit die Seite auch ohne Verbindung zum NAS öffnet */
+const CACHE_KEY = 'sr_cache', CACHED = ['base', 'weeks', 'gym', 'days', 'log', 'gstatus', 'rower', 'garmin', 'sp', 'bests'];
+function saveCache() { const c = {at: Date.now()}; CACHED.forEach(k => { c[k] = S[k]; }); try { localStorage.setItem(CACHE_KEY, JSON.stringify(c)); } catch (e) {} }
+function fromCache() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (e) {}
+  if (!c || !c.base) return false;
+  CACHED.forEach(k => { if (c[k] !== undefined) S[k] = c[k]; });
+  Object.values(outbox()).forEach(o => { const d = (S.log[o.date] = S.log[o.date] || {}); if (o.body.values.every(v => v == null)) delete d[o.body.exercise]; else d[o.body.exercise] = {ty: o.body.ty, v: o.body.values}; });
+  S.cacheAt = c.at; return true;
 }
 async function loadWeek(w) {
   const k = ymd(wkStart(w));
@@ -92,11 +104,56 @@ async function putLog(date, x, s, v) {
   l.v[s] = v; l.ty = x.ty; S.log[date][x.n] = l;
   if (l.v.every(a => a == null)) delete S.log[date][x.n];
   renderAll();
+  checkBest(date, x, l.v);
   const body = {exercise: x.n, ty: x.ty, values: l.v.slice()}, key = date + '|' + x.n;
   await safe(queued(key, () => api('PUT', '/log/' + date, body).then(r => { setOutbox(key, null); return r; }, e => {
     if (!e.offline) throw e;
     setOutbox(key, {date, body}); toast('Keine Verbindung: wird später gespeichert'); return null; })));
 }
+/* ---------- Bestwerte ---------- */
+function bestOf(ty, values) {  // wie im Backend: [Wert, Einheit], Gewicht schlägt Wiederholungen
+  if (ty === 'watch') return null;
+  if (ty === 'cardio') { const v = values[0] || {}; return v.m > 0 ? [v.m, 'm'] : v.min > 0 ? [v.min, 'min'] : null; }
+  const kg = values.filter(v => v && typeof v === 'object' && typeof v.kg === 'number').map(v => v.kg);
+  if (kg.length && Math.max(...kg) > 0) return [Math.max(...kg), 'kg'];
+  const n = values.map(num).filter(v => typeof v === 'number' && v > 0);
+  return n.length ? [Math.max(...n), ty === 'reps' ? 'Wdh.' : ty === 'dist' ? 'm' : 's'] : null;
+}
+const better = (b, cur) => !cur || (b[1] === cur.unit && b[0] > cur.v) || (b[1] === 'kg' && cur.unit !== 'kg');
+const showBest = (v, unit, ty) => unit === 's' ? (ty === 'sally' || v >= 60 ? mmss(v) : v + ' s') : unit === 'kg' ? de(v, v % 1 ? 1 : 0) + ' kg' : unit === 'm' ? de(v) + ' m' : v + ' ' + unit;
+function checkBest(date, x, values) {
+  if (!S.bests) return; const b = bestOf(x.ty, values), cur = S.bests[x.n];
+  if (!b || !better(b, cur)) return;
+  S.bests[x.n] = {exercise: x.n, ty: x.ty, v: b[0], unit: b[1], day: date};
+  if (cur && (x.ty !== 'cardio' || values[0]?.done)) setTimeout(() => toast('Neuer Bestwert: ' + x.n + ' ' + showBest(b[0], b[1], x.ty)), 50);
+}
+function renderBests() {
+  const rows = Object.values(S.bests || {}).sort((a, b) => b.day < a.day ? -1 : 1);
+  $('bests').innerHTML = rows.length ? rows.map(r => { const d = parse(r.day), fresh = (today() - d) / 864e5 < 7;
+    return `<div class="brow${fresh ? ' new' : ''}"><span>${esc(r.exercise)}</span><b>${showBest(r.v, r.unit, r.ty)}</b><small>${fmt(d)}${d.getFullYear() !== today().getFullYear() ? d.getFullYear() : ''}</small></div>`; }).join('')
+    : '<p class="empty">Noch keine Einträge</p>';
+}
+
+/* ---------- Pausentimer ---------- */
+const PAUSE_KEY = 'sr_pause';
+const pauseLen = () => { const v = parseInt(localStorage.getItem(PAUSE_KEY) ?? '60', 10); return isNaN(v) ? 60 : v; };
+let PZ = null;
+function startPause() {
+  const len = pauseLen(); if (!len) return;
+  stopPause(true); PZ = {end: Date.now() + len * 1000, len, run: setInterval(pauseTick, 250)};
+  $('pause').classList.remove('hidden', 'done'); document.body.classList.add('pausing'); pauseTick();
+}
+function pauseTick() {
+  if (!PZ) return; const left = Math.max(0, Math.ceil((PZ.end - Date.now()) / 1000));
+  $('p-clock').textContent = mmss(left); $('p-bar').style.width = (100 - left / PZ.len * 100) + '%';
+  if (left <= 3 && left > 0 && PZ.beeped !== left) { PZ.beeped = left; beep(520, 80); }
+  if (!left) { clearInterval(PZ.run); PZ = null; beep(990, 300); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+    $('p-clock').textContent = 'Weiter'; $('pause').classList.add('done'); setTimeout(() => { if (!PZ) stopPause(true); }, 2500); }
+}
+function stopPause(quiet) { if (PZ) clearInterval(PZ.run); PZ = null; $('pause').classList.add('hidden'); document.body.classList.remove('pausing'); }
+$('pause').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.pz === 'plus' && PZ) { PZ.end += 15000; PZ.len += 15; pauseTick(); } else stopPause(); });
+
 /* Ausgang für Einträge, die wegen fehlender Verbindung nicht gespeichert wurden (bleibt im Browser) */
 const OUTBOX = 'sr_outbox';
 function outbox() { try { return JSON.parse(localStorage.getItem(OUTBOX)) || {}; } catch (e) { return {}; } }
@@ -248,6 +305,7 @@ function renderHistory() {
   const row = series('Indoor Rudern', l => l.v[0]?.m || null);
   const pl = series('Seitstütz', l => { const v = l.v.map(num).filter(a => a != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; });
   const sa = series('Bring Sally Up', l => num(l.v[0]));
+  renderBests();
   const ws = []; for (let w = -7; w <= 0; w++) ws.push({w, ...weekStats(w)});
   const tot = ws.reduce((a, b) => a + b.ses, 0), last = a => a.length ? a[a.length - 1].v : null, first = a => a.length ? a[0].v : null, sk = streak();
   $('kpis').innerHTML = [[sk + ' ' + (sk === 1 ? 'Woche' : 'Wochen'), 'Serie (ab 4 pro Woche)'], [tot, 'Einheiten in 8 Wochen']]
@@ -485,7 +543,8 @@ document.addEventListener('click', async ev => {
   if (b.dataset.ck) { const [e, s] = b.dataset.ck.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s;
     delete S.open[date + '|' + x.n];  // letzter Satz abgehakt → Übung klappt ein
     if (val(date, x, s) != null) putLog(date, x, s, null);
-    else { const v = S.draft[k] ?? x.sets[s]; putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v); }
+    else { const v = S.draft[k] ?? x.sets[s]; putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v);
+      const c = cnt(S.sel); if (['reps', 'sec', 'dist'].includes(x.ty) && c.d < c.t) startPause(); }
     return; }
   if (b.dataset.t != null) { openTimer(+b.dataset.t, +b.dataset.s); return; }
   if (b.dataset.g != null) { const x = d.x[+b.dataset.g], m = merged(sourcesFor(date)); if (m) { putLog(date, x, 0, m); toast('Werte übernommen'); } return; }
@@ -633,6 +692,7 @@ async function spAction(a, btn) {
   } catch (e) { toast(e.message); } finally { btn.disabled = false; }
   if (a === 'ref') spRefresh();
 }
+document.addEventListener('change', ev => { if (ev.target.id === 'pz-len') { try { localStorage.setItem(PAUSE_KEY, ev.target.value); } catch (e) {} toast(+ev.target.value ? 'Pause: ' + mmss(+ev.target.value) : 'Pausentimer aus'); } });
 document.addEventListener('change', ev => { if (ev.target.id === 'sp-dev' && S.spState?.player) spAction('dev', ev.target); });
 function renderMusic() {
   const box = $('mu-player'), sp = S.sp || {}, tok = spTok();
@@ -657,6 +717,7 @@ function renderMusic() {
 }
 function renderSettings() {
   renderKey();
+  if (document.activeElement !== $('pz-len')) $('pz-len').value = String(pauseLen());
   const sp = S.sp || {}, tok = spTok();
   $('sp-short').textContent = tok ? 'verbunden' : sp.client_id ? 'nicht angemeldet' : 'nicht eingerichtet';
   $('sp-login').innerHTML = !sp.client_id ? '' : tok ? '<p class="sub">Auf diesem Gerät angemeldet.</p><button class="btn3" id="sp-out">Abmelden</button>'
@@ -716,6 +777,7 @@ function openDay(k) { S.sel = parse(k); renderToday(); if (location.hash !== '#h
 document.querySelector('.tabs a[data-v="heute"]').addEventListener('click', () => { if (S.sel && ymd(S.sel) !== ymd(today())) { S.sel = today(); renderToday(); } });
 window.addEventListener('hashchange', route);
 let lastDay = ymd(today());
+window.addEventListener('online', () => refresh());
 async function refresh() {  // beim Zurückkehren zur App neu laden (anderes Gerät, neuer Tag)
   if (document.hidden || $('app').classList.contains('hidden')) return;
   try { await loadAll(); if (ymd(today()) !== lastDay) { lastDay = ymd(today()); S.sel = today(); } renderAll(); } catch (e) {}
@@ -731,5 +793,15 @@ async function start() {
 // nach jedem Neuzeichnen Einheiten zusammenhalten
 const withUnits = (f, id) => (...a) => { const r = f(...a); keepUnits($(id)); return r; };
 renderBanner = withUnits(renderBanner, 'keybanner'); renderSettings = withUnits(renderSettings, 'v-einstellungen'); renderToday = withUnits(renderToday, 'v-heute'); renderWeek = withUnits(renderWeek, 'v-woche'); renderPlan = withUnits(renderPlan, 'v-plan'); renderHistory = withUnits(renderHistory, 'v-verlauf'); renderGarmin = withUnits(renderGarmin, 'v-garmin');
-(async () => { try { await api('GET', '/auth/me'); await start(); } catch (e) { if (!$('app').classList.contains('hidden')) return; showLogin(); } })();
+async function startOffline() {  // NAS nicht erreichbar: mit dem letzten Stand öffnen, später abgleichen
+  S.sel = today(); $('offline').classList.remove('hidden');
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  renderAll(); route();
+  const t = setInterval(async () => { try { await api('GET', '/auth/me'); clearInterval(t); await loadAll(); renderAll(); } catch (e) { if (!e.offline) clearInterval(t); } }, 20000);
+}
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+(async () => {
+  try { await api('GET', '/auth/me'); await start(); }
+  catch (e) { if (!$('app').classList.contains('hidden')) return; if (e.offline && fromCache()) startOffline(); else showLogin(); }
+})();
 }

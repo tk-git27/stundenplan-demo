@@ -55,6 +55,7 @@
 <section class="view" id="v-verlauf">
   <div class="head"><div><h2>Verlauf</h2><p class="sub">Letzte 8 Wochen</p></div></div>
   <div class="stats" id="kpis"></div>
+  <div class="card"><h3>Bestwerte</h3><div class="bests" id="bests"></div></div>
   <div class="card"><h3>Einheiten pro Woche</h3><div class="bars" id="wbars"></div></div>
   <div class="card">
     <div class="seg sm" id="hsel"><button data-h="row">Rudern</button><button data-h="plank">Seitstütz</button><button data-h="sally">Sally Up</button></div>
@@ -86,6 +87,7 @@
 
 <section class="view" id="v-einstellungen">
   <div class="head"><div><h2>Einstellungen</h2></div></div>
+  <div class="card setrow"><label for="pz-len">Pause zwischen Sätzen</label><select id="pz-len"><option value="0">aus</option><option value="30">0:30</option><option value="45">0:45</option><option value="60">1:00</option><option value="90">1:30</option><option value="120">2:00</option><option value="180">3:00</option></select></div>
   <details class="card fold-card" id="g-key">
     <summary><span>Garmin</span><small id="g-keyshort"></small></summary>
     <p class="sub" id="g-keyinfo"></p>
@@ -124,6 +126,7 @@
   <div class="acts" style="justify-content:center"><button class="btn" id="t-go">Start</button><button class="btn3" id="t-stop">Stopp &amp; eintragen</button><button class="btn3" id="t-x">Abbrechen</button></div>
   </div>
 </div>
+<div class="pause hidden" id="pause" role="timer" aria-live="off"><span class="pl">Pause</span><b id="p-clock">1:00</b><button data-pz="plus" aria-label="15 Sekunden länger">+15</button><button data-pz="x" class="px" aria-label="Pause beenden">×</button><i id="p-bar"></i></div>
 <div class="toast" id="toast"></div>
 <div class="offline hidden" id="offline">Keine Verbindung zum NAS. Einträge werden später nachgespeichert.</div>
 <script src="demo.js"></script>

@@ -288,5 +288,30 @@ a{text-decoration:none}
 @media(max-width:420px){.sp-row{grid-template-columns:minmax(0,1fr)}}
 #mu-player .sub{margin:8px 0 0}
 .fold-card>summary span{flex:none}
+
+/* Bestwerte */
+.bests{display:grid}
+.brow{display:grid;grid-template-columns:minmax(0,1fr) auto 3.6em;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--bd)}
+.brow:first-child{border-top:0;padding-top:0}
+.brow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow b{font-family:"Barlow Condensed";font-weight:600;font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.brow small{color:var(--sub);font-size:12px;text-align:end}
+.brow.new b{color:var(--ac)}
+
+/* Pausentimer: schmale Leiste unten, verdeckt nichts Wichtiges */
+.pause{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:8;width:min(420px,calc(100% - 24px));display:flex;align-items:center;gap:10px;background:var(--sf2);border:1px solid var(--bd2);border-radius:999px;padding:4px 4px 4px 18px;overflow:hidden;box-shadow:0 6px 24px #0008}
+.pause .pl{color:var(--sub);font-size:13px}
+.pause b{flex:1;font-family:"Barlow Condensed";font-weight:600;font-size:24px;font-variant-numeric:tabular-nums}
+.pause button{height:40px;min-width:44px;border-radius:999px;border:0;background:transparent;color:var(--mu);cursor:pointer;font-size:14px}
+.pause .px{font-size:22px}
+.pause button:hover{color:var(--ink)}
+.pause i{position:absolute;left:0;bottom:0;height:3px;background:var(--ac);width:0}
+.pause.done{border-color:var(--ac)}.pause.done b{color:var(--ac)}
+body.pausing .toast{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 64px)}
+
+/* Einstellung als eine Zeile */
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px}
+.setrow label{font-weight:600}
+.setrow select{width:auto;min-width:6.5em}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}
