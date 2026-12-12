@@ -332,5 +332,8 @@ body.pausing .toast{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 64px)}
 @media(max-width:360px){.ex-h{gap:6px}.ex-h .ex-watch{width:32px}}
 html{overscroll-behavior-y:contain}
 .sp-help{line-height:1.6}.sp-help .linkbtn{min-height:0;padding:0}
+.chip.cur{border-color:var(--ac);color:var(--ac)}
+.chip.off{color:#ff8a8a;border-color:#ff8a8a66}
+.linked.on{color:var(--ink)}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}

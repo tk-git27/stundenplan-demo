@@ -369,9 +369,9 @@ function renderGarminData(g) {
   const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28)), show = S.gall ? acts : acts.slice(0, 5);
   $('g-acts').innerHTML = show.length ? show.map(a => { const dd = parse(a.day), p = dayPlan(dd);
     const lk = linkOf(a), picking = S.pick === a.id;
-    const btn = lk ? `<button class="linked" data-day="${a.day}" title="Zum Tag">${chk}<span>${esc(lk.ex)}</span></button>`
+    const btn = lk ? `<button class="linked${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}" title="Verknüpfung ändern">${chk}<span>${esc(lk.ex)}</span></button>`
       : p.x.length ? `<button class="btn3 sm${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}">Verknüpfen</button>` : '';
-    const pick = picking && !lk ? `<div class="pick"><span>Mit welcher Übung?</span>${p.x.map((x, i) => `<button class="chip" data-lk="${a.id}|${i}">${esc(x.n)}</button>`).join('')}</div>` : '';
+    const pick = !picking ? '' : `<div class="pick"><span>${lk ? 'Andere Übung wählen oder lösen' : 'Mit welcher Übung?'}</span>${p.x.map((x, i) => `<button class="chip${lk && lk.ex === x.n ? ' cur' : ''}" data-lk="${a.id}|${i}">${esc(x.n)}</button>`).join('')}${lk ? `<button class="chip off" data-unlink="${a.id}" data-uday="${a.day}">Lösen</button><button class="chip" data-day="${a.day}">Zum Tag</button>` : ''}</div>`;
     return `<div class="act"><div class="act-r"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${btn}</div>${pick}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
   $('g-more').classList.toggle('hidden', acts.length <= 5); $('g-more').textContent = S.gall ? 'Weniger anzeigen' : 'Alle ' + acts.length + ' anzeigen';
 }
@@ -395,12 +395,21 @@ function linkActivity(a, x) {
   const l = {gid: a.id, ex: x.n, name: a.name || 'Aktivität', min: Math.round((a.duration_s || 0) / 60)};
   if (a.avg_hr) l.hf = Math.round(a.avg_hr); if (a.distance_m) l.m = Math.round(a.distance_m);
   S.pick = null; S.pickx = null;
+  const old = linkOf(a); if (old && old.ex === x.n) return;
+  if (old) restoreCardio(a.day, old);  // umhängen: alte Übung zurücksetzen
+  if (x.ty === 'cardio') { const pv = val(a.day, x, 0); l.prev = pv && typeof pv === 'object' ? (({gid, ...r}) => r)(pv) : null; }
   saveLinks(a.day, links(a.day).filter(o => o.gid !== a.id).concat([l]));
   if (x.ty === 'cardio') { const v = Object.assign({}, val(a.day, x, 0) || {}); v.gid = a.id; v.min = l.min; if (l.hf) v.hf = l.hf; if (l.m && v.m == null) v.m = l.m;
     v.src = v.src && v.src.includes('rower') ? 'rower+garmin' : 'garmin'; putLog(a.day, x, 0, v); }
   toast('Verknüpft mit ' + x.n);
 }
-function unlinkActivity(day, gid) { saveLinks(day, links(day).filter(o => o.gid !== gid)); toast('Verknüpfung gelöst'); }
+function restoreCardio(day, l) {  // Werte, die beim Verknüpfen in die Ausdauer-Übung kamen, wieder entfernen
+  const x = dayPlan(parse(day)).x.find(x => x.n === l.ex); if (!x || x.ty !== 'cardio') return;
+  const cur = val(day, x, 0); if (!cur || cur.gid !== l.gid) return;
+  const back = l.prev ? {...l.prev} : {}; if (cur.done) back.done = true; else delete back.done;
+  putLog(day, x, 0, Object.keys(back).length ? back : null);
+}
+function unlinkActivity(day, gid) { const l = links(day).find(o => o.gid === gid); if (l) restoreCardio(day, l); S.pick = null; saveLinks(day, links(day).filter(o => o.gid !== gid)); toast('Verknüpfung gelöst'); }
 function exLinks(day, x, e) {  // in der Übungskarte: verknüpfte Aktivitäten und ggf. Auswahl
   let h = links(day).filter(l => l.ex === x.n).map(l => `<div class="watch"><span>⌚ ${actLine(l)}</span><button class="unlink" data-unlink="${l.gid}" aria-label="Verknüpfung lösen" title="Verknüpfung lösen">×</button></div>`).join('');
   if (S.pickx === day + '|' + e) { const fr = freeActs(day);
@@ -539,7 +548,7 @@ document.addEventListener('click', async ev => {
   if (b.dataset.link) { const id = +b.dataset.link; S.pick = S.pick === id ? null : id; renderGarmin(); return; }
   if (b.dataset.pickx) { const k = date + '|' + b.dataset.pickx; S.pickx = S.pickx === k ? null : k; renderToday(); return; }
   if (b.dataset.lk) { const [id, i] = b.dataset.lk.split('|').map(Number), a = (S.garmin?.activities || []).find(a => a.id === id); if (a) { const x = dayPlan(parse(a.day)).x[i]; if (x) linkActivity(a, x); } return; }
-  if (b.dataset.unlink) { unlinkActivity(date, +b.dataset.unlink); return; }
+  if (b.dataset.unlink) { unlinkActivity(b.dataset.uday || date, +b.dataset.unlink); return; }
   if (b.dataset.sp) { spAction(b.dataset.sp, b); return; }
   if (b.id === 'sp-in') { spLogin(); return; }
   if (b.id === 'sp-out') { spLogout(); return; }
@@ -738,6 +747,7 @@ function renderMusic() {
 }
 function renderSettings() {
   renderKey();
+  if (!S.ver) { S.ver = {}; api('GET', '/health').then(h => { S.ver = h; showVer(); }).catch(() => {}); } else showVer();
   if (document.activeElement !== $('pz-len')) $('pz-len').value = String(pauseLen());
   const sp = S.sp || {}, tok = spTok();
   $('sp-short').textContent = tok ? 'verbunden' : sp.client_id ? 'nicht angemeldet' : 'nicht eingerichtet';
@@ -747,6 +757,11 @@ function renderSettings() {
   if (document.activeElement !== $('sp-cid')) $('sp-cid').value = sp.client_id || '';
   $('sp-redir').textContent = SP_REDIR;
   if (S.spFor !== String(!!sp.client_id)) { $('sp-card').querySelector('.howto').open = !sp.client_id; S.spFor = String(!!sp.client_id); }
+}
+function showVer() {  // Stand der Programme auf dem NAS, z. B. „Stand 12.12. 09:30“
+  const h = S.ver || {}; if (!h.version) return;
+  const d = h.built ? new Date(h.built) : null;
+  $('ver').textContent = h.version === 'dev' ? 'selbst gebaut' : 'Stand ' + (d && !isNaN(d) ? fmt(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) : h.version.slice(0, 7));
 }
 $('sp-form').addEventListener('submit', async ev => {
   ev.preventDefault();
