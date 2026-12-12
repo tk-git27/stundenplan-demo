@@ -31,7 +31,7 @@ async function api(method, path, body) {
   if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   let r;
   try { r = await fetch('/api' + path, opt); $('offline').classList.add('hidden'); }
-  catch (e) { $('offline').classList.remove('hidden'); throw e; }
+  catch (e) { $('offline').classList.remove('hidden'); e.offline = true; throw e; }
   if (r.status === 401 && !path.startsWith('/auth/')) { showLogin(); throw new Error('Nicht angemeldet'); }
   if (!r.ok) { let m = 'Fehler ' + r.status; try { const j = await r.json(); if (typeof j.detail === 'string') m = j.detail; else if (Array.isArray(j.detail) && j.detail[0]?.msg) m = j.detail[0].msg.replace(/^Value error, /, ''); } catch (e) {} throw new Error(m); }
   return r.status === 204 ? null : r.json();
@@ -67,6 +67,9 @@ async function loadAll() {
   S.base = plan.base; S.weeks = {}; if (plan.week) S.weeks[plan.week_start] = plan.week;
   S.gym = gym; S.days = days; S.gstatus = gstatus; S.log = {};
   log.forEach(e => { (S.log[e.day] = S.log[e.day] || {})[e.exercise] = {ty: e.ty, v: e.values}; });
+  // noch nicht gespeicherte Einträge (Verbindung war weg) wieder obenauf legen und nachsenden
+  Object.values(outbox()).forEach(o => { const d = (S.log[o.date] = S.log[o.date] || {}); if (o.body.values.every(v => v == null)) delete d[o.body.exercise]; else d[o.body.exercise] = {ty: o.body.ty, v: o.body.values}; });
+  flushOutbox();
   await Promise.all([loadWeek(S.wk), loadSources(), loadGarmin(), loadSpotify()]);
 }
 async function loadWeek(w) {
@@ -89,9 +92,22 @@ async function putLog(date, x, s, v) {
   l.v[s] = v; l.ty = x.ty; S.log[date][x.n] = l;
   if (l.v.every(a => a == null)) delete S.log[date][x.n];
   renderAll();
-  const body = {exercise: x.n, ty: x.ty, values: l.v.slice()};
-  await safe(queued(date + '|' + x.n, () => api('PUT', '/log/' + date, body)));
+  const body = {exercise: x.n, ty: x.ty, values: l.v.slice()}, key = date + '|' + x.n;
+  await safe(queued(key, () => api('PUT', '/log/' + date, body).then(r => { setOutbox(key, null); return r; }, e => {
+    if (!e.offline) throw e;
+    setOutbox(key, {date, body}); toast('Keine Verbindung: wird später gespeichert'); return null; })));
 }
+/* Ausgang für Einträge, die wegen fehlender Verbindung nicht gespeichert wurden (bleibt im Browser) */
+const OUTBOX = 'sr_outbox';
+function outbox() { try { return JSON.parse(localStorage.getItem(OUTBOX)) || {}; } catch (e) { return {}; } }
+function setOutbox(key, v) { const o = outbox(); if (v) o[key] = v; else if (key in o) delete o[key]; else return; try { localStorage.setItem(OUTBOX, JSON.stringify(o)); } catch (e) {} }
+let flushing = false;
+async function flushOutbox() {
+  const o = outbox(), keys = Object.keys(o); if (!keys.length || flushing) return; flushing = true; let n = 0;
+  for (const k of keys) { try { await queued(k, () => api('PUT', '/log/' + o[k].date, o[k].body)); setOutbox(k, null); n++; } catch (e) { if (e.offline) break; setOutbox(k, null); } }
+  flushing = false; if (n) toast(n === 1 ? 'Eintrag nachgespeichert' : n + ' Einträge nachgespeichert');
+}
+window.addEventListener('online', () => flushOutbox());
 // Aufrufe mit gleichem Schlüssel laufen nacheinander, damit der Server immer den letzten Stand hat
 const Q = {};
 function queued(key, fn) { const p = (Q[key] || Promise.resolve()).catch(() => {}).then(fn); Q[key] = p; p.finally(() => { if (Q[key] === p) delete Q[key]; }).catch(() => {}); return p; }
