@@ -814,13 +814,13 @@ function renderSettings() {
   $('sp-redir').textContent = SP_REDIR;
   if (S.spFor !== String(!!sp.client_id)) { $('sp-card').querySelector('.howto').open = !sp.client_id; S.spFor = String(!!sp.client_id); }
 }
-/* Versionslog: kleiner Hinweis ganz unten, Liste in „Was ist neu“ */
+/* Versionslog: kleiner Hinweis ganz unten, Liste in „Changelog“ */
 let VLOG = null;
 const verText = () => { const h = S.ver || {}, d = h.built ? new Date(h.built) : null;
   if (d && !isNaN(d)) return 'Stand ' + fmt(d) + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   return VLOG && VLOG[0] ? 'Stand ' + fmt(parse(VLOG[0].d)) + parse(VLOG[0].d).getFullYear() : ''; };
 function loadVlog() { if (VLOG) return Promise.resolve(VLOG); return fetch('versionen.json', {cache: 'no-cache'}).then(r => r.json()).then(j => { VLOG = j; showMark(); return j; }).catch(() => []); }
-function showMark() { const t = verText(); $('vermark').textContent = t ? t + ' · Was ist neu' : 'Was ist neu'; }
+function showMark() { const t = verText(); $('vermark').textContent = t ? t + ' · Changelog' : 'Changelog'; }
 function renderVlog() {
   $('vl-now').textContent = verText();
   loadVlog().then(j => { $('vlog').innerHTML = j.map(e => `<div class="vl"><b>${fmt(parse(e.d))}${parse(e.d).getFullYear()}</b><ul>${e.t.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join(''); });
