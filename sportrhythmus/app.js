@@ -531,10 +531,11 @@ function tick() {
   let cue = ''; if (T.up && T.audio) cue = T.el ? 'Folge dem Lied' : ''; else if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
   $('t-cue').textContent = cue;
 }
-const elapsed = () => T.acc + (T.t0 ? (Date.now() - T.t0) / 1000 : 0);
+// Mit Lied läuft der Timer an der Stelle im Lied mit, damit beide auch bei Ladeverzögerung gleich bleiben
+const elapsed = () => T.audio ? T.audio.currentTime : T.acc + (T.t0 ? (Date.now() - T.t0) / 1000 : 0);
 function startStop() {
   if (T.run) { clearInterval(T.run); T.run = null; T.acc = elapsed(); T.t0 = 0; if (T.audio) T.audio.pause(); $('t-go').textContent = 'Weiter'; return; }
-  if (T.audio) T.audio.play().catch(() => { T.audio = null; tick(); }); else beep(660);
+  if (T.audio) { const at = T.audio.currentTime; T.audio.play().catch(() => { T.acc = at; T.t0 = Date.now(); T.audio = null; tick(); }); } else beep(660);
   $('t-go').textContent = 'Pause'; T.t0 = Date.now();
   T.run = setInterval(() => {
     const e = Math.min(T.total, Math.floor(elapsed())); if (e === T.el) return;
