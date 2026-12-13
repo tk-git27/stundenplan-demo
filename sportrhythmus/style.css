@@ -347,5 +347,10 @@ header.top{position:sticky;top:0;z-index:20;background:var(--bg);margin:-16px ca
 #v-heute .strip{position:sticky;top:var(--hh,0px);z-index:19;background:var(--bg);padding:6px 0 8px;border-bottom:1px solid var(--bd);box-shadow:calc(-1 * var(--px)) 0 0 var(--bg),var(--px) 0 0 var(--bg)}
 html{scroll-padding-top:calc(var(--hh,0px) + 70px)}
 .tclock.pre{color:#fb923c}
+/* Versionshinweis ganz unten, wie ein Wasserzeichen */
+.vermark{display:block;text-align:center;font-size:12px;color:var(--sub);opacity:.6;text-decoration:none;margin:28px 0 0;padding:8px}
+.vermark:hover{opacity:1}
+.vl+.vl{margin-top:14px;padding-top:14px;border-top:1px solid var(--bd)}
+.vl b{font-size:14px}.vl ul{margin:6px 0 0;padding-left:18px;color:var(--mu);font-size:14px}.vl li+li{margin-top:4px}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}

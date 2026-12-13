@@ -803,7 +803,7 @@ function renderMusic() {
 }
 function renderSettings() {
   renderKey();
-  if (!S.ver) { S.ver = {}; api('GET', '/health').then(h => { S.ver = h; showVer(); }).catch(() => {}); } else showVer();
+  if (!S.ver) { S.ver = {}; api('GET', '/health').then(h => { S.ver = h; showVer(); showMark(); }).catch(() => {}); } else showVer();
   if (document.activeElement !== $('pz-len')) $('pz-len').value = String(pauseLen());
   const sp = S.sp || {}, tok = spTok();
   $('sp-short').textContent = tok ? 'verbunden' : sp.client_id ? 'nicht angemeldet' : 'nicht eingerichtet';
@@ -814,6 +814,19 @@ function renderSettings() {
   $('sp-redir').textContent = SP_REDIR;
   if (S.spFor !== String(!!sp.client_id)) { $('sp-card').querySelector('.howto').open = !sp.client_id; S.spFor = String(!!sp.client_id); }
 }
+/* Versionslog: kleiner Hinweis ganz unten, Liste in „Was ist neu“ */
+let VLOG = null;
+const verText = () => { const h = S.ver || {}, d = h.built ? new Date(h.built) : null;
+  if (d && !isNaN(d)) return 'Stand ' + fmt(d) + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  return VLOG && VLOG[0] ? 'Stand ' + fmt(parse(VLOG[0].d)) + parse(VLOG[0].d).getFullYear() : ''; };
+function loadVlog() { if (VLOG) return Promise.resolve(VLOG); return fetch('versionen.json', {cache: 'no-cache'}).then(r => r.json()).then(j => { VLOG = j; showMark(); return j; }).catch(() => []); }
+function showMark() { const t = verText(); $('vermark').textContent = t ? t + ' · Was ist neu' : 'Was ist neu'; }
+function renderVlog() {
+  $('vl-now').textContent = verText();
+  loadVlog().then(j => { $('vlog').innerHTML = j.map(e => `<div class="vl"><b>${fmt(parse(e.d))}${parse(e.d).getFullYear()}</b><ul>${e.t.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join(''); });
+}
+loadVlog();
+setTimeout(() => { if (!S.ver) { S.ver = {}; api('GET', '/health').then(h => { S.ver = h; showMark(); }).catch(() => {}); } }, 0);
 function showVer() {  // Stand der Programme auf dem NAS, z. B. „Stand 12.12. 09:30“
   const h = S.ver || {}; if (!h.version) return;
   const d = h.built ? new Date(h.built) : null;
@@ -850,7 +863,7 @@ $('pw-form').addEventListener('submit', async ev => {
   try { await api('POST', '/auth/password', {current_password: $('pw-old').value, new_password: $('pw-new').value}); toast('Passwort geändert, bitte neu anmelden'); showLogin(); }
   catch (e) { toast(e.message); }
 });
-const VIEWS = ['heute', 'woche', 'verlauf', 'garmin', 'plan', 'einstellungen'];
+const VIEWS = ['heute', 'woche', 'verlauf', 'garmin', 'plan', 'einstellungen', 'versionen'];
 let curView = null;
 function route() {
   const v = (location.hash || '#heute').slice(1), ok = VIEWS.includes(v) ? v : 'heute';
@@ -860,7 +873,7 @@ function route() {
     if (curView) window.scrollTo(0, 0);
     curView = ok;
   }
-  if (ok === 'verlauf') renderHistory(); if (ok === 'garmin') renderGarmin(); if (ok === 'einstellungen') renderSettings();
+  if (ok === 'verlauf') renderHistory(); if (ok === 'garmin') renderGarmin(); if (ok === 'einstellungen') renderSettings(); if (ok === 'versionen') renderVlog();
   spPoll();
 }
 // Woche → Tag: Tag auswählen und in „Heute“ öffnen
