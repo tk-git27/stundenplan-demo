@@ -11,8 +11,8 @@ const monday = d => addDays(d, -((d.getDay() + 6) % 7));
 const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
 const kraft = () => [
-  {n: 'Ausfallschritte', ty: 'reps', sets: [10, 10, 10], note: 'pro Seite'},
-  {n: 'Seitstütz', ty: 'sec', sets: [45, 45, 45], lo: 30, note: 'pro Seite'},
+  {n: 'Ausfallschritte', ty: 'reps', sets: [10, 10, 10], note: 'pro Seite', sides: true},
+  {n: 'Seitstütz', ty: 'sec', sets: [45, 45, 45], lo: 30, note: 'pro Seite', sides: true},
   {n: 'Bauchroller', ty: 'reps', sets: [12, 10, 8], note: ''}];
 const ROW = () => ({n: 'Indoor Rudern', ty: 'cardio', sets: [30], note: 'Gleichmäßiges Tempo, mittlere Intensität'});
 const SALLY = () => ({n: 'Bring Sally Up', ty: 'sally', sets: [210], note: 'mit Liegestütz, 1 Durchgang'});
@@ -22,13 +22,13 @@ const defaultPlan = () => ({days: [
   {t: 'Kraft & Core', k: 'k', x: kraft()}, {t: 'Ausdauer', k: 'a', x: [ROW()]}, {t: 'Regeneration', k: 'r', x: []},
   {t: 'Kraft & Core', k: 'k', x: kraft()}, {t: 'Ausdauer & Oberkörper', k: 'a', x: [ROW(), SALLY()]},
   {t: 'Regeneration', k: 'r', x: []},
-  {t: 'Oberkörper & Core', k: 'o', x: [SALLY(), {n: 'Seitstütz', ty: 'sec', sets: [45, 45], lo: 30, note: 'pro Seite'}]}].map(withYoga)});
+  {t: 'Oberkörper & Core', k: 'o', x: [SALLY(), {n: 'Seitstütz', ty: 'sec', sets: [45, 45], lo: 30, note: 'pro Seite', sides: true}]}].map(withYoga)});
 const defaultGym = () => withYoga({t: 'Kraftraum', k: 'k', x: [
-  {n: 'Ausfallschritte', ty: 'reps', sets: [10, 10, 10], note: 'pro Bein', kg: true},
+  {n: 'Ausfallschritte', ty: 'reps', sets: [10, 10, 10], note: 'pro Bein', kg: true, sides: true},
   {n: 'Rumänisches Kreuzheben', ty: 'reps', sets: [12, 12, 12], lo: 10, note: 'unterer Rücken & Gesäß', kg: true},
-  {n: 'Einarmiges Rudern', ty: 'reps', sets: [12, 12, 12], lo: 10, note: 'abgestützt, pro Arm', kg: true},
-  {n: 'Suitcase Carry', ty: 'dist', sets: [30, 30, 30], lo: 20, note: 'Koffertragen, pro Seite', kg: true},
-  {n: 'Seitstütz', ty: 'sec', sets: [30, 30, 30], note: 'pro Seite'}]});
+  {n: 'Einarmiges Rudern', ty: 'reps', sets: [12, 12, 12], lo: 10, note: 'abgestützt, pro Arm', kg: true, sides: true},
+  {n: 'Suitcase Carry', ty: 'dist', sets: [30, 30, 30], lo: 20, note: 'Koffertragen, pro Seite', kg: true, sides: true},
+  {n: 'Seitstütz', ty: 'sec', sets: [30, 30, 30], note: 'pro Seite', sides: true}]});
 
 function seed() {
   let s = 7; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
@@ -77,6 +77,9 @@ if (!DB.yoga) { if (DB.plan) DB.plan.days = DB.plan.days.map(withYoga); if (DB.g
 // Yoga ohne Untertitel (Tim)
 if (DB.yoga < 2) { const strip = d => { if (d && d.x) d.x.forEach(x => { if (x.n === 'Yoga' && x.note === 'als Erstes am Morgen') x.note = ''; }); };
   (DB.plan?.days || []).forEach(strip); strip(DB.gym); Object.values(DB.weeks || {}).forEach(w => w.days.forEach(strip)); Object.values(DB.days || {}).forEach(strip); DB.yoga = 2; }
+// Zweiseitige Übungen markieren (links/rechts)
+if (!DB.sides) { const mark = d => { if (d && d.x) d.x.forEach(x => { if (/pro (Seite|Bein|Arm)/.test(x.note || '')) x.sides = true; }); };
+  (DB.plan?.days || []).forEach(mark); mark(DB.gym); Object.values(DB.weeks || {}).forEach(w => w.days.forEach(mark)); Object.values(DB.days || {}).forEach(mark); DB.sides = 1; }
 // Beispiel: Schlüssel läuft in 12 Tagen ab, damit man die Erinnerung sieht
 if (!DB.key) DB.key = {hint: '…a7Q2', expires_on: ymd(addDays(today, 12))};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} };

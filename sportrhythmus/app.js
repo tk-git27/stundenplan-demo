@@ -142,23 +142,39 @@ function renderBests() {
 
 /* ---------- Pausentimer ---------- */
 const PAUSE_KEY = 'sr_pause';
+/* Pause und Seitenwechsel: großer oranger Countdown im Timer-Fenster, danach geht es von selbst weiter */
+let PH = null;
+function phase(len, title, sub, then) {
+  if (PH) clearInterval(PH.run);
+  PH = {end: Date.now() + len * 1000, len, then, held: 0, run: setInterval(phaseTick, 250)};
+  $('t-title').textContent = title; $('t-sub').textContent = sub; $('t-cue').textContent = '';
+  $('t-clock').classList.add('pre'); $('t-go').textContent = 'Pause'; $('t-stop').textContent = 'Überspringen'; $('t-x').textContent = 'Beenden';
+  $('ov').classList.add('on'); phaseTick();
+}
+function phaseTick() {
+  if (!PH || PH.held) return; const left = Math.max(0, Math.ceil((PH.end - Date.now()) / 1000));
+  $('t-clock').textContent = left >= 60 ? mmss(left) : left; $('t-bar').style.width = (100 - left / PH.len * 100) + '%';
+  if (left <= 3 && left > 0 && PH.beeped !== left) { PH.beeped = left; beep(520, 80); }
+  if (!left) endPhase();
+}
+function endPhase() {
+  const p = PH; if (!p) return; clearInterval(p.run); PH = null;
+  $('t-clock').classList.remove('pre'); $('t-stop').textContent = 'Stopp & eintragen'; $('t-x').textContent = 'Abbrechen';
+  beep(990, 250); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {}
+  p.then();
+}
+function holdPhase() { if (PH.held) { PH.end = Date.now() + PH.held; PH.held = 0; $('t-go').textContent = 'Pause'; phaseTick(); } else { PH.held = Math.max(1, PH.end - Date.now()); $('t-go').textContent = 'Weiter'; } }
+// Nach einem Satz: Pause, dann der nächste offene Satz (auch die nächste Übung). Sekunden-Übungen starten von selbst.
+function afterSet(e, s) {
+  const d = dayPlan(S.sel), k = ymd(S.sel); let n = null;
+  for (let i = e; i < d.x.length && !n; i++) { const x = d.x[i]; if (isCheck(x)) continue;
+    for (let j = i === e ? s + 1 : 0; j < x.sets.length; j++) if (!isDone(k, x, j)) { n = {e: i, s: j, x}; break; } }
+  if (!n) { $('ov').classList.remove('on'); return; }
+  const next = () => { if (n.x.ty === 'sec') { openTimer(n.e, n.s); startStop(); } else $('ov').classList.remove('on'); };
+  const len = pauseLen(); if (!len) return next();
+  phase(len, 'Pause', 'Als Nächstes: ' + n.x.n + (n.x.sets.length > 1 ? ' · Satz ' + (n.s + 1) : ''), next);
+}
 const pauseLen = () => { const v = parseInt(localStorage.getItem(PAUSE_KEY) ?? '60', 10); return isNaN(v) ? 60 : v; };
-let PZ = null;
-function startPause() {
-  const len = pauseLen(); if (!len) return;
-  stopPause(true); PZ = {end: Date.now() + len * 1000, len, run: setInterval(pauseTick, 250)};
-  $('pause').classList.remove('hidden', 'done'); document.body.classList.add('pausing'); pauseTick();
-}
-function pauseTick() {
-  if (!PZ) return; const left = Math.max(0, Math.ceil((PZ.end - Date.now()) / 1000));
-  $('p-clock').textContent = mmss(left); $('p-bar').style.width = (100 - left / PZ.len * 100) + '%';
-  if (left <= 3 && left > 0 && PZ.beeped !== left) { PZ.beeped = left; beep(520, 80); }
-  if (!left) { clearInterval(PZ.run); PZ = null; beep(990, 300); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
-    $('p-clock').textContent = 'Weiter'; $('pause').classList.add('done'); setTimeout(() => { if (!PZ) stopPause(true); }, 2500); }
-}
-function stopPause(quiet) { if (PZ) clearInterval(PZ.run); PZ = null; $('pause').classList.add('hidden'); document.body.classList.remove('pausing'); }
-$('pause').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return;
-  if (b.dataset.pz === 'plus' && PZ) { PZ.end += 15000; PZ.len += 15; pauseTick(); } else stopPause(); });
 
 /* Ausgang für Einträge, die wegen fehlender Verbindung nicht gespeichert wurden (bleibt im Browser) */
 const OUTBOX = 'sr_outbox';
@@ -454,7 +470,7 @@ function renderPlan() {
      ${isCheck(x) ? '' : `<label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
      <label class="f">Untergrenze<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="z. B. 30 bei 30–45 s"></label>`}
      <label class="f">Hinweis<input type="text" data-f="note" value="${esc(x.note || '')}" placeholder="z. B. pro Seite" maxlength="200"></label>
-     ${isCheck(x) ? '' : `<label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> Gewicht erfassen</label>`}
+     ${isCheck(x) ? '' : `<label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> Gewicht erfassen</label><label class="chk2"><input type="checkbox" data-f="sides"${x.sides ? ' checked' : ''}> Zwei Seiten (links/rechts)</label>`}
      <button class="del" data-del="${e}">Entfernen</button></div>` : ''}</div></div>`; };
   $('editor').innerHTML = `<div class="ed-head"><h3>${gym ? 'Kraftraum' : DAYS[S.edSel]}</h3>${gym ? '' : `<div class="seg sm" id="scope"><button data-s="perm" class="${S.scope === 'perm' ? 'on' : ''}">dauerhaft</button><button data-s="week" class="${S.scope === 'week' ? 'on' : ''}">nur diese Woche</button></div>`}</div>
   <p class="ed-info">${info}</p>
@@ -523,12 +539,14 @@ const renderAll = () => { renderBanner(); renderToday(); renderWeek(); renderPla
 /* ---------- Timer ---------- */
 let T = null;
 function beep(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
+function timerHead() { const x = T.x; $('t-title').textContent = x.n + (x.ty === 'sec' ? ' · Satz ' + (T.s + 1) + (T.sides > 1 ? ' · Seite ' + T.side : '') : ''); if (T.sub) $('t-sub').textContent = T.sub; }
 function openTimer(e, s) {
+  if (PH) { clearInterval(PH.run); PH = null; $('t-clock').classList.remove('pre'); $('t-stop').textContent = 'Stopp & eintragen'; $('t-x').textContent = 'Abbrechen'; }
   const x = dayPlan(S.sel).x[e], up = x.ty === 'sally', total = x.ty === 'cardio' ? x.sets[0] * 60 : x.ty === 'sally' ? 210 : x.sets[s];
   T = {x, e, s, up, total, el: 0, acc: 0, t0: 0, run: null, date: ymd(S.sel), audio: up && SONG_OK ? new Audio(SONG) : null};
   if (T.audio) { T.audio.preload = 'auto'; T.audio.addEventListener('ended', () => { if (T && T.run) finish(false); }); }
-  $('t-title').textContent = x.n + (x.ty === 'sec' ? ' · Satz ' + (s + 1) : '');
-  $('t-sub').textContent = up ? (T.audio ? 'Das Lied startet mit „Start“. ' : '') + 'Hoch bei „Bring Sally Up“, halten bei „Bring Sally Down“. Stopp, wenn du absetzt.' : x.ty === 'sec' ? 'Ziel ' + target(x) + (x.note ? ' ' + x.note : '') : 'Countdown ' + x.sets[0] + ' Minuten';
+  T.sides = x.ty === 'sec' && x.sides ? 2 : 1; T.side = 1; timerHead();
+  T.sub = $('t-sub').textContent = up ? (T.audio ? 'Das Lied startet mit „Start“. ' : '') + 'Hoch bei „Bring Sally Up“, halten bei „Bring Sally Down“. Stopp, wenn du absetzt.' : x.ty === 'sec' ? 'Ziel ' + target(x) + (x.note ? ' ' + x.note : '') : 'Countdown ' + x.sets[0] + ' Minuten';
   $('t-go').textContent = 'Start'; tick(); $('ov').classList.add('on'); $('t-go').focus();
 }
 // Bring Sally Up mit Lied: die Übung beginnt erst nach dem Vorspann
@@ -553,17 +571,26 @@ function startStop() {
     const e = Math.min(T.total, Math.floor(elapsed())); if (e === T.el && !$('t-clock').classList.contains('pre')) return;
     const jump = e - T.el > 2; T.el = e;  // nach gesperrtem Bildschirm keine Piep-Salve nachholen
     if (!jump && !T.up && T.total - e <= 3 && T.total - e > 0) beep(520, 90); if (!jump && T.x.ty === 'sec' && T.x.lo === e) beep(990, 120);
-    tick(); if (T.el >= T.total) finish(true);
+    tick(); if (T.el < T.total) return;
+    if (T.side < T.sides) {  // erste Seite geschafft: 10 s Seitenwechsel, dann zweite Seite
+      clearInterval(T.run); T.run = null; T.first = T.total; beep(1100, 200);
+      phase(10, 'Seitenwechsel', T.x.n + ' · Satz ' + (T.s + 1), () => { T.side = 2; T.el = 0; T.acc = 0; T.t0 = 0; timerHead(); tick(); startStop(); });
+      return; }
+    finish(true);
   }, 250);
 }
-function closeTimer() { if (T) { clearInterval(T.run); if (T.audio) T.audio.pause(); } T = null; $('ov').classList.remove('on'); }
+function closeTimer() { if (PH) { clearInterval(PH.run); PH = null; $('t-clock').classList.remove('pre'); $('t-stop').textContent = 'Stopp & eintragen'; $('t-x').textContent = 'Abbrechen'; }
+  if (T) { clearInterval(T.run); if (T.audio) T.audio.pause(); } T = null; $('ov').classList.remove('on'); }
 function finish(full) {
-  if (!T) return; clearInterval(T.run); T.el = full ? T.total : Math.min(T.total, Math.floor(elapsed())); const t = T; closeTimer();
+  if (!T) return; clearInterval(T.run); T.el = full ? T.total : Math.min(T.total, Math.floor(elapsed()));
+  if (T.side > 1 && T.first != null) T.el = Math.min(T.first, T.el);  // Satz zählt mit der schwächeren Seite
+  const t = T; closeTimer();
   if (full) beep(1100, 400);
   if (t.el > 0 || full) {
     if (t.x.ty === 'cardio') { const v = Object.assign({}, val(t.date, t.x, 0) || {}); v.min = Math.round(t.el / 60) || v.min; if (full) v.done = true; putLog(t.date, t.x, 0, v); }
     else { const old = val(t.date, t.x, t.s); putLog(t.date, t.x, t.s, old && typeof old === 'object' ? {...old, v: t.el} : t.x.kg ? {v: t.el, kg: exKg(t.date, t.x, t.e)} : t.el); }
     toast(full ? 'Geschafft!' : 'Eingetragen: ' + mmss(t.el));
+    if (t.date === ymd(S.sel)) afterSet(t.e, t.s);
   }
 }
 
@@ -599,11 +626,11 @@ document.addEventListener('click', async ev => {
     delete S.open[date + '|' + x.n];  // letzter Satz abgehakt → Übung klappt ein
     if (val(date, x, s) != null) putLog(date, x, s, null);
     else { const v = S.draft[k] ?? defVal(date, x, s); putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v);
-      const c = cnt(S.sel); if (['reps', 'sec', 'dist'].includes(x.ty) && c.d < c.t) startPause(); }
+      if (['reps', 'sec', 'dist'].includes(x.ty)) afterSet(e, s); }
     return; }
   if (b.dataset.t != null) { openTimer(+b.dataset.t, +b.dataset.s); return; }
   if (b.dataset.g != null) { const x = d.x[+b.dataset.g], m = merged(sourcesFor(date)); if (m) { putLog(date, x, 0, m); toast('Werte übernommen'); } return; }
-  if (b.id === 't-go') { startStop(); return; } if (b.id === 't-stop') { finish(false); return; } if (b.id === 't-x') { closeTimer(); return; }
+  if (b.id === 't-go') { if (PH) holdPhase(); else startStop(); return; } if (b.id === 't-stop') { if (PH) endPhase(); else finish(false); return; } if (b.id === 't-x') { closeTimer(); $('ov').classList.remove('on'); return; }
   if (b.id === 'wk-prev' || b.id === 'wk-next' || b.id === 'wk-now') { S.wk = b.id === 'wk-now' ? 0 : S.wk + (b.id === 'wk-next' ? 1 : -1); try { await loadWeek(S.wk); } catch (e) {} renderWeek(); return; }
   if (b.id === 'g-now') { b.disabled = true; try { const r = await api('POST', '/garmin/sync'); toast(r.ok ? 'Garmin abgerufen' : 'Fehler: ' + r.error); S.gstatus = await api('GET', '/garmin/status'); await Promise.all([loadGarmin(), loadSources()]); renderAll(); } catch (e) { toast(e.message); } b.disabled = false; return; }
   if (b.id === 'logout') { try { await api('POST', '/auth/logout'); } catch (e) {} showLogin(); return; }
@@ -629,12 +656,13 @@ document.addEventListener('change', async ev => {
   else if (el.dataset.f) { const x = d.x[+el.closest('.erow').dataset.e], f = el.dataset.f;
     if (f === 'n') x.n = el.value.trim() || x.n; if (f === 'note') x.note = el.value.trim();
     if (f === 'kg') x.kg = el.checked;
+    if (f === 'sides') { if (el.checked) x.sides = true; else delete x.sides; }
     if (f === 'lo') { const n = parseInt(el.value, 10); if (n > 0) x.lo = n; else delete x.lo; }
     if (f === 'ty') { x.ty = el.value; x.sets = x.ty === 'check' ? [1] : x.ty === 'cardio' ? [30] : x.ty === 'sally' ? [210] : x.ty === 'sec' ? [45, 45, 45] : x.ty === 'dist' ? [30, 30, 30] : [10, 10, 10]; delete x.lo; }
     if (f === 'sets') { const n = el.value.split(/[\/,;]/).map(s => parseInt(s, 10)).filter(n => n > 0 && n <= 10000).slice(0, 10); if (n.length) x.sets = n; } }
   renderAll(); await savePlan();
 });
-document.addEventListener('keydown', ev => { if (T && ev.key === 'Escape') closeTimer(); });
+document.addEventListener('keydown', ev => { if ((T || PH) && ev.key === 'Escape') { closeTimer(); $('ov').classList.remove('on'); } });
 document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('dayopts')) S.dayopts = ev.target.open; }, true);
 
 /* ---------- Musik: Spotify ----------
