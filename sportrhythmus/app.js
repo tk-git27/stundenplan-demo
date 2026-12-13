@@ -199,7 +199,14 @@ function merged(srcs) {  // Meter vom Rudergerät, Puls von der Uhr
   return {min: (r || g).min, m: r?.m ?? g?.m ?? null, hf: g?.hf ?? null, spm: r?.spm ?? null, watt: r?.watt ?? null, src: [r && 'rower', g && 'garmin'].filter(Boolean).join('+')};
 }
 
+// Startwert eines Satzes: bei Bring Sally Up der zuletzt erreichte Wert, sonst das Ziel
+function defVal(date, x, s) {
+  if (x.ty === 'sally') { const keys = Object.keys(S.log).filter(k => k < date).sort().reverse();
+    for (const k of keys) { const v = num(S.log[k][x.n]?.v?.[0]); if (v > 0) return v; } }
+  return x.sets[s];
+}
 function setRow(d, date, x, e, s, t) {
+  t = defVal(date, x, s);
   const v = val(date, x, s), k = date + '|' + e + '|' + s, dn = v != null;
   const cur = num(v) ?? S.draft[k] ?? t;
   const low = dn && (x.ty === 'reps' || x.ty === 'sec' || x.ty === 'dist') && num(v) < (x.lo || t);
@@ -573,7 +580,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (b.dataset.st) { const [e, s, dir] = b.dataset.st.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s, v = val(date, x, s);
-    const cur = num(v) ?? S.draft[k] ?? x.sets[s], nv = Math.max(0, cur + dir * stepOf(x));
+    const cur = num(v) ?? S.draft[k] ?? defVal(date, x, s), nv = Math.max(0, cur + dir * stepOf(x));
     if (v != null) putLog(date, x, s, typeof v === 'object' ? {...v, v: nv} : nv); else { S.draft[k] = nv; renderToday(); } return; }
   if (b.dataset.kgx) { const [e, dir] = b.dataset.kgx.split('|').map(Number), x = d.x[e], cur = exKg(date, x, e) ?? 0, nv = Math.max(0, Math.round((cur + dir * 2.5) * 10) / 10);
     S.draft[date + '|' + e + '|kg'] = nv; const l = L(date, x);
@@ -585,7 +592,7 @@ document.addEventListener('click', async ev => {
   if (b.dataset.ck) { const [e, s] = b.dataset.ck.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s;
     delete S.open[date + '|' + x.n];  // letzter Satz abgehakt → Übung klappt ein
     if (val(date, x, s) != null) putLog(date, x, s, null);
-    else { const v = S.draft[k] ?? x.sets[s]; putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v);
+    else { const v = S.draft[k] ?? defVal(date, x, s); putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v);
       const c = cnt(S.sel); if (['reps', 'sec', 'dist'].includes(x.ty) && c.d < c.t) startPause(); }
     return; }
   if (b.dataset.t != null) { openTimer(+b.dataset.t, +b.dataset.s); return; }
@@ -829,6 +836,23 @@ document.querySelector('.tabs a[data-v="heute"]').addEventListener('click', () =
 window.addEventListener('hashchange', route);
 // Interne Links ohne echte Navigation wechseln: im installierten App-Fenster löst ein
 // Anker-Sprung sonst ein sichtbares Neuzeichnen aus
+/* Wischen nach links/rechts schaltet die Tabs durch (am Ende umlaufend) */
+const TABS = VIEWS.slice(0, 5);
+let SW = null;
+document.addEventListener('touchstart', ev => {
+  const t = ev.touches[0], el = ev.target;
+  SW = ev.touches.length !== 1 || el.closest('input,select,textarea,.drag,.ov,#ov,.chart,svg,.step,.kg,iframe,.pause') ? null : {x: t.clientX, y: t.clientY, at: Date.now()};
+}, {passive: true});
+document.addEventListener('touchend', ev => {
+  if (!SW || $('ov').classList.contains('on')) { SW = null; return; }
+  const t = ev.changedTouches[0], dx = t.clientX - SW.x, dy = t.clientY - SW.y, ms = Date.now() - SW.at; SW = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .5 || ms > 700) return;
+  const i = TABS.indexOf(curView), n = TABS.length, j = i < 0 ? (dx < 0 ? 0 : n - 1) : (i + (dx < 0 ? 1 : -1) + n) % n;
+  go(TABS[j]);
+}, {passive: true});
+/* Höhe des festen Kopfbereichs für die Wochentage darunter */
+const setHead = () => document.documentElement.style.setProperty('--hh', document.querySelector('header.top').offsetHeight + 'px');
+if (window.ResizeObserver) new ResizeObserver(setHead).observe(document.querySelector('header.top')); else addEventListener('resize', setHead);
 function go(v) { if (location.hash !== '#' + v) history.pushState(null, '', '#' + v); route(); }
 window.addEventListener('popstate', route);
 document.addEventListener('click', ev => {

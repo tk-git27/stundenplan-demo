@@ -17,7 +17,8 @@ button,input,select{font:inherit;color:inherit}
 a{color:var(--a)}
 .hidden{display:none!important}
 
-.wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 72px}
+:root{--px:max(4vw,14px)}
+.wrap{max-width:760px;margin:0 auto;padding:16px var(--px) 72px}
 header.top{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"brand tabs gear";gap:10px 16px;align-items:center;margin-bottom:16px}
 header.top .brand{grid-area:brand}header.top .tabs{grid-area:tabs;justify-self:end}header.top .gear{grid-area:gear}
 .brand{display:flex;gap:10px;align-items:center}
@@ -213,7 +214,7 @@ input:focus,select:focus{border-color:var(--ac);outline:none;box-shadow:0 0 0 3p
 .err{color:#ff8a8a;font-size:14px;min-height:1.2em;margin:0}
 
 @media(max-width:360px){
-  .wrap{padding-inline:10px}
+  :root{--px:10px}
   .ex{padding:12px}
   .set{gap:6px}
   .step button{width:34px}.step output{min-width:3.8em}
@@ -340,5 +341,10 @@ html{overscroll-behavior-y:contain}
 .ex-check .ex-h .chk{margin-left:2px}
 .ex-check .watch{margin-top:8px}
 .ex-check .chk[aria-pressed="true"]{background:var(--ac);border-color:var(--ac)}.ex-check .chk[aria-pressed="true"] svg{stroke:var(--acc)}
+/* Kopfbereich (Tabs, Zahnrad) und Wochentage bleiben beim Scrollen sichtbar */
+header.top{position:sticky;top:0;z-index:20;background:var(--bg);margin:-16px calc(-1 * var(--px)) 16px;padding:calc(10px + env(safe-area-inset-top)) var(--px) 0}
+@media(min-width:601px){header.top{padding-bottom:6px}}
+#v-heute .strip{position:sticky;top:var(--hh,0px);z-index:19;background:var(--bg);padding:6px 0 8px;border-bottom:1px solid var(--bd);box-shadow:calc(-1 * var(--px)) 0 0 var(--bg),var(--px) 0 0 var(--bg)}
+html{scroll-padding-top:calc(var(--hh,0px) + 70px)}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}
