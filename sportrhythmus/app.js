@@ -531,20 +531,26 @@ function openTimer(e, s) {
   $('t-sub').textContent = up ? (T.audio ? 'Das Lied startet mit „Start“. ' : '') + 'Hoch bei „Bring Sally Up“, halten bei „Bring Sally Down“. Stopp, wenn du absetzt.' : x.ty === 'sec' ? 'Ziel ' + target(x) + (x.note ? ' ' + x.note : '') : 'Countdown ' + x.sets[0] + ' Minuten';
   $('t-go').textContent = 'Start'; tick(); $('ov').classList.add('on'); $('t-go').focus();
 }
+// Bring Sally Up mit Lied: die Übung beginnt erst nach dem Vorspann
+const INTRO = 5;
+const introLeft = () => T.up && T.audio ? INTRO - T.audio.currentTime : 0;
 function tick() {
+  const pre = introLeft() > 0 && T.run; $('t-clock').classList.toggle('pre', !!pre);
+  if (pre) { $('t-clock').textContent = Math.ceil(introLeft()); $('t-bar').style.width = '0%'; $('t-cue').textContent = 'Gleich geht es los'; return; }
   $('t-clock').textContent = mmss(T.up ? T.el : Math.max(0, T.total - T.el));
   $('t-bar').style.width = Math.min(100, T.el / T.total * 100) + '%';
   let cue = ''; if (T.up && T.audio) cue = T.el ? 'Folge dem Lied' : ''; else if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
   $('t-cue').textContent = cue;
 }
 // Mit Lied läuft der Timer an der Stelle im Lied mit, damit beide auch bei Ladeverzögerung gleich bleiben
-const elapsed = () => T.audio ? T.audio.currentTime : T.acc + (T.t0 ? (Date.now() - T.t0) / 1000 : 0);
+const elapsed = () => T.audio ? Math.max(0, T.audio.currentTime - (T.up ? INTRO : 0)) : T.acc + (T.t0 ? (Date.now() - T.t0) / 1000 : 0);
 function startStop() {
   if (T.run) { clearInterval(T.run); T.run = null; T.acc = elapsed(); T.t0 = 0; if (T.audio) T.audio.pause(); $('t-go').textContent = 'Weiter'; return; }
-  if (T.audio) { const at = T.audio.currentTime; T.audio.play().catch(() => { T.acc = at; T.t0 = Date.now(); T.audio = null; tick(); }); } else beep(660);
+  if (T.audio) { const at = elapsed(); T.audio.play().catch(() => { T.acc = at; T.t0 = Date.now(); T.audio = null; tick(); }); } else beep(660);
   $('t-go').textContent = 'Pause'; T.t0 = Date.now();
   T.run = setInterval(() => {
-    const e = Math.min(T.total, Math.floor(elapsed())); if (e === T.el) return;
+    if (introLeft() > 0) { tick(); return; }  // orangener Countdown 5 → 1, dann zählt der Timer hoch
+    const e = Math.min(T.total, Math.floor(elapsed())); if (e === T.el && !$('t-clock').classList.contains('pre')) return;
     const jump = e - T.el > 2; T.el = e;  // nach gesperrtem Bildschirm keine Piep-Salve nachholen
     if (!jump && !T.up && T.total - e <= 3 && T.total - e > 0) beep(520, 90); if (!jump && T.x.ty === 'sec' && T.x.lo === e) beep(990, 120);
     tick(); if (T.el >= T.total) finish(true);

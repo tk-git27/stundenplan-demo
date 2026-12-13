@@ -346,5 +346,6 @@ header.top{position:sticky;top:0;z-index:20;background:var(--bg);margin:-16px ca
 @media(min-width:601px){header.top{padding-bottom:6px}}
 #v-heute .strip{position:sticky;top:var(--hh,0px);z-index:19;background:var(--bg);padding:6px 0 8px;border-bottom:1px solid var(--bd);box-shadow:calc(-1 * var(--px)) 0 0 var(--bg),var(--px) 0 0 var(--bg)}
 html{scroll-padding-top:calc(var(--hh,0px) + 70px)}
+.tclock.pre{color:#fb923c}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}
