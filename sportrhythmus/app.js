@@ -625,7 +625,8 @@ document.addEventListener('click', async ev => {
   if (b.dataset.ck) { const [e, s] = b.dataset.ck.split('|').map(Number), x = d.x[e], k = date + '|' + e + '|' + s;
     delete S.open[date + '|' + x.n];  // letzter Satz abgehakt → Übung klappt ein
     if (val(date, x, s) != null) putLog(date, x, s, null);
-    else { const v = S.draft[k] ?? defVal(date, x, s); putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v); }  // Pause nur nach einem Satz mit Timer, nicht beim bloßen Abhaken
+    else { const v = S.draft[k] ?? defVal(date, x, s); putLog(date, x, s, x.kg ? {v, kg: exKg(date, x, e)} : v);
+      if (['reps', 'dist'].includes(x.ty)) afterSet(e, s); }  // Timer-Übungen: Pause nur nach dem Timer, nicht beim bloßen Abhaken
     return; }
   if (b.dataset.t != null) { openTimer(+b.dataset.t, +b.dataset.s); return; }
   if (b.dataset.g != null) { const x = d.x[+b.dataset.g], m = merged(sourcesFor(date)); if (m) { putLog(date, x, 0, m); toast('Werte übernommen'); } return; }
