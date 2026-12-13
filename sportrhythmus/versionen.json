@@ -1,29 +1,5 @@
 [
-  {"d": "2026-12-13", "t": [
-    ["14:10", "Changelog mit Uhrzeit je Änderung"],
-    ["14:01", "Changelog unten auf der Seite mit Stand der Version"],
-    ["11:57", "Sätze und Pause neu: zweiseitige Übungen mit 10 s Seitenwechsel, im Plan pro Übung einstellbar"],
-    ["11:57", "Pause nach jedem Satz und zwischen Übungen als großer Countdown, danach startet der nächste Timer von selbst"],
-    ["11:06", "Bring Sally Up: Hinweis „Folge dem Lied“ entfernt"],
-    ["10:42", "Bring Sally Up: Lied startet sofort, Timer nach 5 s Vorspann"],
-    ["06:26", "Sally startet mit deinem letzten Wert, Kopfbereich bleibt sichtbar, Tabs per Wischen"],
-    ["06:11", "Weniger Text in Heute, Yoga ohne Untertitel"],
-    ["06:04", "Bring Sally Up: Timer bleibt synchron zum Lied"]]},
-  {"d": "2026-12-12", "t": [
-    ["11:30", "Yoga zählt bei den Prozenten des Tages mit"],
-    ["10:02", "Yoga jeden Morgen als erste Übung: abhaken oder mit Garmin verknüpfen"],
-    ["09:22", "Verknüpfungen lösen, automatisches Update jede Nacht um 4 Uhr"],
-    ["08:35", "Spotify: Handy als Wiedergabegerät bevorzugt"],
-    ["08:24", "Garmin-Aktivität mit einer Übung verknüpfen, ruhiger Tab-Wechsel in der App"],
-    ["08:03", "Fertige Images, Sicherung vor jedem Start"],
-    ["08:02", "Bestwerte, Pausentimer, Öffnen ohne Verbindung"],
-    ["01:58", "Timer nach Uhrzeit, angemeldet bleiben, Einträge ohne Verbindung"],
-    ["01:51", "Einstellungen hinter dem Zahnrad, Spotify-Anmeldung, Amazon Music entfernt"]]},
-  {"d": "2026-12-11", "t": [
-    ["23:37", "Spotify-Player in der Seite"],
-    ["17:16", "Ruhigere Oberfläche: weniger Text, Symbole, Details aufklappbar"],
-    ["15:41", "Bring Sally Up mit eigenem Lied"],
-    ["15:38", "Erledigte Übungen klappen ein, Reihenfolge per Ziehen"],
-    ["15:20", "Garmin-Schlüssel mit Ablauf-Erinnerung, Kraftraum-Tage"],
-    ["14:36", "Erste Version auf dem NAS"]]}
+  {"d": "2026-12-13", "z": "14:15", "t": ["Changelog unten auf der Seite mit Stand der Version", "Sätze und Pause neu: zweiseitige Übungen mit 10 s Seitenwechsel, im Plan pro Übung einstellbar", "Pause nach jedem Satz und zwischen Übungen als großer Countdown, danach startet der nächste Timer von selbst", "Bring Sally Up: Hinweis „Folge dem Lied“ entfernt", "Bring Sally Up: Lied startet sofort, Timer nach 5 s Vorspann", "Sally startet mit deinem letzten Wert, Kopfbereich bleibt sichtbar, Tabs per Wischen", "Weniger Text in Heute, Yoga ohne Untertitel", "Bring Sally Up: Timer bleibt synchron zum Lied"]},
+  {"d": "2026-12-12", "z": "11:30", "t": ["Yoga zählt bei den Prozenten des Tages mit", "Yoga jeden Morgen als erste Übung: abhaken oder mit Garmin verknüpfen", "Verknüpfungen lösen, automatisches Update jede Nacht um 4 Uhr", "Spotify: Handy als Wiedergabegerät bevorzugt", "Garmin-Aktivität mit einer Übung verknüpfen, ruhiger Tab-Wechsel in der App", "Fertige Images, Sicherung vor jedem Start", "Bestwerte, Pausentimer, Öffnen ohne Verbindung", "Timer nach Uhrzeit, angemeldet bleiben, Einträge ohne Verbindung", "Einstellungen hinter dem Zahnrad, Spotify-Anmeldung, Amazon Music entfernt"]},
+  {"d": "2026-12-11", "z": "23:37", "t": ["Spotify-Player in der Seite", "Ruhigere Oberfläche: weniger Text, Symbole, Details aufklappbar", "Bring Sally Up mit eigenem Lied", "Erledigte Übungen klappen ein, Reihenfolge per Ziehen", "Garmin-Schlüssel mit Ablauf-Erinnerung, Kraftraum-Tage", "Erste Version auf dem NAS"]}
 ]
