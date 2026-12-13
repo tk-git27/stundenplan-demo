@@ -227,7 +227,6 @@ function renderToday() {
   let html = `<div class="day-head"><div><p>${isToday ? 'Heute · ' : ''}${DAYS[(date.getDay() + 6) % 7]} ${fmt(date)}</p><h2>${esc(d.t)}</h2></div>${d.x.length ? ring(c.t ? c.d / c.t : 0) : ''}</div>
     <button class="toggle" data-mode="${gymOn ? 'home' : 'gym'}" aria-pressed="${gymOn}"><span class="sw"></span>Kraftraum-Tag</button>`;
   if (!real(d).length) html += '<p class="rest-msg">Regeneration: Spazieren, Dehnen und guter Schlaf zählen auch.</p>';
-  else if (!c.d) html += '<p class="hint">Mit − + anpassen, mit ✓ abhaken.</p>';
   else if (c.d === c.t) html += '<p class="hint ok">Alles erledigt für heute. Stark!</p>';
   d.x.forEach((x, e) => {
     const fk = k + '|' + x.n, dn = exDone(k, x);

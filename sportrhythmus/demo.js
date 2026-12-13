@@ -16,7 +16,7 @@ const kraft = () => [
   {n: 'Bauchroller', ty: 'reps', sets: [12, 10, 8], note: ''}];
 const ROW = () => ({n: 'Indoor Rudern', ty: 'cardio', sets: [30], note: 'Gleichmäßiges Tempo, mittlere Intensität'});
 const SALLY = () => ({n: 'Bring Sally Up', ty: 'sally', sets: [210], note: 'mit Liegestütz, 1 Durchgang'});
-const YOGA = () => ({n: 'Yoga', ty: 'check', sets: [1], note: 'als Erstes am Morgen'});
+const YOGA = () => ({n: 'Yoga', ty: 'check', sets: [1], note: ''});
 const withYoga = d => (d.x.some(x => x.n === 'Yoga') ? d : {...d, x: [YOGA(), ...d.x]});
 const defaultPlan = () => ({days: [
   {t: 'Kraft & Core', k: 'k', x: kraft()}, {t: 'Ausdauer', k: 'a', x: [ROW()]}, {t: 'Regeneration', k: 'r', x: []},
@@ -74,6 +74,9 @@ for (const q of [DB.gym, ...Object.values(DB.days || {})]) if (q && q.t === 'Fit
 // Yoga jeden Morgen als Erstes (ältere Testdaten nachziehen)
 if (!DB.yoga) { if (DB.plan) DB.plan.days = DB.plan.days.map(withYoga); if (DB.gym) DB.gym = withYoga(DB.gym);
   for (const w of Object.values(DB.weeks || {})) w.days = w.days.map(withYoga); for (const k of Object.keys(DB.days || {})) DB.days[k] = withYoga(DB.days[k]); DB.yoga = 1; }
+// Yoga ohne Untertitel (Tim)
+if (DB.yoga < 2) { const strip = d => { if (d && d.x) d.x.forEach(x => { if (x.n === 'Yoga' && x.note === 'als Erstes am Morgen') x.note = ''; }); };
+  (DB.plan?.days || []).forEach(strip); strip(DB.gym); Object.values(DB.weeks || {}).forEach(w => w.days.forEach(strip)); Object.values(DB.days || {}).forEach(strip); DB.yoga = 2; }
 // Beispiel: Schlüssel läuft in 12 Tagen ab, damit man die Erinnerung sieht
 if (!DB.key) DB.key = {hint: '…a7Q2', expires_on: ymd(addDays(today, 12))};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} };
