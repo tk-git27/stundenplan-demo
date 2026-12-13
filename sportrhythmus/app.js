@@ -539,7 +539,7 @@ function tick() {
   if (pre) { $('t-clock').textContent = Math.ceil(introLeft()); $('t-bar').style.width = '0%'; $('t-cue').textContent = 'Gleich geht es los'; return; }
   $('t-clock').textContent = mmss(T.up ? T.el : Math.max(0, T.total - T.el));
   $('t-bar').style.width = Math.min(100, T.el / T.total * 100) + '%';
-  let cue = ''; if (T.up && T.audio) cue = T.el ? 'Folge dem Lied' : ''; else if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
+  let cue = ''; if (T.up && T.audio) cue = ''; else if (T.up) cue = T.el ? (Math.floor(T.el / 15) % 2 ? 'Runter & halten' : 'Hoch') : ''; else if (T.x.ty === 'sec' && T.x.lo && T.el >= T.x.lo) cue = 'Minimum geschafft';
   $('t-cue').textContent = cue;
 }
 // Mit Lied läuft der Timer an der Stelle im Lied mit, damit beide auch bei Ladeverzögerung gleich bleiben
