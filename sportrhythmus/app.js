@@ -538,7 +538,21 @@ const renderAll = () => { renderBanner(); renderToday(); renderWeek(); renderPla
 
 /* ---------- Timer ---------- */
 let T = null;
-function beep(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
+/* Stummmodus: Töne über Audiodateien abspielen, die laufen auch bei lautlosem Handy (Medienwiedergabe) */
+const LOUD_KEY = 'sr_loud', loud = () => localStorage.getItem(LOUD_KEY) !== '0';
+const SND = {}; ['kurz', 'hoch', 'lang'].forEach(n => { try { SND[n] = new Audio('sounds/' + n + '.wav'); SND[n].preload = 'auto'; } catch (e) {} });
+let sndReady = false;
+function primeSounds() {  // iPhone: jede Audiodatei einmal bei einer Berührung starten, danach darf sie von selbst spielen
+  if (sndReady || !loud()) return; sndReady = true;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  Object.values(SND).forEach(a => { a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; sndReady = false; }); });
+}
+document.addEventListener('pointerdown', primeSounds, true);
+function beep(f = 880, ms = 150) {
+  if (loud()) { const a = SND[f < 700 ? 'kurz' : ms >= 300 ? 'lang' : 'hoch']; if (a) { try { a.currentTime = 0; const p = a.play(); if (p) p.catch(() => beepWA(f, ms)); return; } catch (e) {} } }
+  beepWA(f, ms);
+}
+function beepWA(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
 function timerHead() { const x = T.x; $('t-title').textContent = x.n + (x.ty === 'sec' ? ' · Satz ' + (T.s + 1) + (T.sides > 1 ? ' · Seite ' + T.side : '') : ''); if (T.sub) $('t-sub').textContent = T.sub; }
 function openTimer(e, s) {
   if (PH) { clearInterval(PH.run); PH = null; $('t-clock').classList.remove('pre'); $('t-stop').textContent = 'Stopp & eintragen'; $('t-x').textContent = 'Abbrechen'; }
@@ -775,6 +789,9 @@ async function spAction(a, btn) {
   } catch (e) { toast(e.message); } finally { btn.disabled = false; }
   if (a === 'ref') spRefresh();
 }
+$('mute-sw').addEventListener('click', () => { const on = !loud(); try { localStorage.setItem(LOUD_KEY, on ? '1' : '0'); } catch (e) {}
+  $('mute-sw').setAttribute('aria-pressed', on); try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {}
+  sndReady = false; primeSounds(); beep(990, 250); toast(on ? 'Töne auch bei lautlosem Handy' : 'Töne folgen dem Handy'); });
 document.addEventListener('change', ev => { if (ev.target.id === 'pz-len') { try { localStorage.setItem(PAUSE_KEY, ev.target.value); } catch (e) {} toast(+ev.target.value ? 'Pause: ' + mmss(+ev.target.value) : 'Pausentimer aus'); } });
 document.addEventListener('change', ev => { if (ev.target.id === 'sp-dev') S.spDev = ev.target.value; if (ev.target.id === 'sp-dev' && S.spState?.player) spAction('dev', ev.target); });
 function renderMusic() {
@@ -805,6 +822,7 @@ function renderSettings() {
   renderKey();
   if (!S.ver) { S.ver = {}; api('GET', '/health').then(h => { S.ver = h; showVer(); showMark(); }).catch(() => {}); } else showVer();
   if (document.activeElement !== $('pz-len')) $('pz-len').value = String(pauseLen());
+  $('mute-sw').setAttribute('aria-pressed', loud());
   const sp = S.sp || {}, tok = spTok();
   $('sp-short').textContent = tok ? 'verbunden' : sp.client_id ? 'nicht angemeldet' : 'nicht eingerichtet';
   $('sp-login').innerHTML = !sp.client_id ? '' : tok ? '<p class="sub">Auf diesem Gerät angemeldet.</p><button class="btn3" id="sp-out">Abmelden</button>'

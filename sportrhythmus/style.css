@@ -352,5 +352,7 @@ html{scroll-padding-top:calc(var(--hh,0px) + 70px)}
 .vermark:hover{opacity:1}
 .vl+.vl{margin-top:14px;padding-top:14px;border-top:1px solid var(--bd)}
 .vl b{font-size:14px}.vl ul{margin:6px 0 0;padding-left:18px;color:var(--mu);font-size:14px}.vl li+li{margin-top:4px}
+.setrow .lbl{display:grid;gap:2px}.setrow .lbl small{color:var(--sub);font-size:12px;font-weight:400}
+.setrow .toggle{padding:0;min-height:44px;flex:none}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}
