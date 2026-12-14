@@ -470,6 +470,7 @@ function renderPlan() {
      ${isCheck(x) ? '' : `<label class="f">Ziel je Satz<input type="text" data-f="sets" value="${esc(x.sets.join(' / '))}" placeholder="12 / 10 / 8"></label>
      <label class="f">Untergrenze<input type="number" data-f="lo" value="${esc(x.lo ?? '')}" placeholder="z. B. 30 bei 30–45 s"></label>`}
      <label class="f">Hinweis<input type="text" data-f="note" value="${esc(x.note || '')}" placeholder="z. B. pro Seite" maxlength="200"></label>
+     ${gym ? '' : `<label class="f">Verschieben nach<select data-mv="${e}"><option value="">–</option>${DAYS.map((n, i) => i === S.edSel ? '' : `<option value="${i}">${n}</option>`).join('')}</select></label>`}
      ${isCheck(x) ? '' : `<label class="chk2"><input type="checkbox" data-f="kg"${x.kg ? ' checked' : ''}> Gewicht erfassen</label><label class="chk2"><input type="checkbox" data-f="sides"${x.sides ? ' checked' : ''}> Zwei Seiten (links/rechts)</label>`}
      <button class="del" data-del="${e}">Entfernen</button></div>` : ''}</div></div>`; };
   $('editor').innerHTML = `<div class="ed-head"><h3>${gym ? 'Kraftraum' : DAYS[S.edSel]}</h3>${gym ? '' : `<div class="seg sm" id="scope"><button data-s="perm" class="${S.scope === 'perm' ? 'on' : ''}">dauerhaft</button><button data-s="week" class="${S.scope === 'week' ? 'on' : ''}">nur diese Woche</button></div>`}</div>
@@ -539,6 +540,20 @@ const renderAll = () => { renderBanner(); renderToday(); renderWeek(); renderPla
 /* ---------- Timer ---------- */
 let T = null;
 /* Stummmodus: Töne über Audiodateien abspielen, die laufen auch bei lautlosem Handy (Medienwiedergabe) */
+/* Bildschirm an lassen: Wake Lock (nur über HTTPS), sonst ein stummes Mini-Video in Schleife */
+const WAKE_KEY = 'sr_wake', wakeOn = () => localStorage.getItem(WAKE_KEY) !== '0';
+let WL = null, WV = null;
+async function keepAwake() {
+  if (!wakeOn() || document.hidden) return;
+  if ('wakeLock' in navigator && window.isSecureContext) {
+    if (WL) return; try { WL = await navigator.wakeLock.request('screen'); WL.addEventListener('release', () => { WL = null; }); return; } catch (e) {} }
+  if (!WV) { WV = document.createElement('video'); WV.setAttribute('playsinline', ''); WV.setAttribute('aria-hidden', 'true'); WV.muted = true; WV.loop = true; WV.src = 'wach.mp4';
+    WV.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none'; document.body.appendChild(WV); }
+  if (WV.paused) WV.play().catch(() => {});
+}
+function releaseAwake() { if (WL) { WL.release().catch(() => {}); WL = null; } if (WV) WV.pause(); }
+document.addEventListener('pointerdown', keepAwake, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
 const LOUD_KEY = 'sr_loud', loud = () => localStorage.getItem(LOUD_KEY) !== '0';
 const SND = {}; ['kurz', 'hoch', 'lang'].forEach(n => { try { SND[n] = new Audio('sounds/' + n + '.wav'); SND[n].preload = 'auto'; } catch (e) {} });
 let sndReady = false;
@@ -548,8 +563,13 @@ function primeSounds() {  // iPhone: jede Audiodatei einmal bei einer Berührung
   Object.values(SND).forEach(a => { a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; sndReady = false; }); });
 }
 document.addEventListener('pointerdown', primeSounds, true);
+let spResume = null;
+function resumeMusicLater() {  // Spotify über die Seite angemeldet und lief: nach den Tönen wieder starten
+  if (!S.spState?.player?.is_playing) return; clearTimeout(spResume);
+  spResume = setTimeout(() => { spApi('PUT', '/me/player/play').catch(() => {}); }, 1500);
+}
 function beep(f = 880, ms = 150) {
-  if (loud()) { const a = SND[f < 700 ? 'kurz' : ms >= 300 ? 'lang' : 'hoch']; if (a) { try { a.currentTime = 0; const p = a.play(); if (p) p.catch(() => beepWA(f, ms)); return; } catch (e) {} } }
+  if (loud()) { resumeMusicLater(); const a = SND[f < 700 ? 'kurz' : ms >= 300 ? 'lang' : 'hoch']; if (a) { try { a.currentTime = 0; const p = a.play(); if (p) p.catch(() => beepWA(f, ms)); return; } catch (e) {} } }
   beepWA(f, ms);
 }
 function beepWA(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
@@ -665,6 +685,10 @@ document.addEventListener('change', async ev => {
   if (el.dataset.c) { const date = ymd(S.sel), x = dayPlan(S.sel).x[+el.closest('.cardio').dataset.e], v = Object.assign({}, val(date, x, 0) || {}), n = el.value === '' ? null : +el.value;
     if (n == null) delete v[el.dataset.c]; else v[el.dataset.c] = n; delete v.src; putLog(date, x, 0, Object.keys(v).length ? v : null); return; }
   if (!el.closest('#editor')) return;
+  if (el.dataset.mv != null) { if (el.value === '') return; editable();  // Übung auf einen anderen Tag verschieben
+    const p = S.scope === 'week' ? S.weeks[ymd(wkStart(0))] : S.base, j = +el.value, [x] = p.days[S.edSel].x.splice(+el.dataset.mv, 1), t = p.days[j];
+    t.x.push(x); if (t.k === 'r' && !isCheck(x)) { t.k = 'k'; if (t.t === 'Regeneration') t.t = 'Training'; }
+    S.edOpen = null; renderAll(); await savePlan(); toast(x.n + ' → ' + DAYS[j] + (S.scope === 'week' ? ' (nur diese Woche)' : '')); return; }
   const d = editable();
   if (el.id === 'e-t') d.t = el.value.trim() || d.t; else if (el.id === 'e-k') d.k = el.value;
   else if (el.dataset.f) { const x = d.x[+el.closest('.erow').dataset.e], f = el.dataset.f;
@@ -791,7 +815,9 @@ async function spAction(a, btn) {
 }
 $('mute-sw').addEventListener('click', () => { const on = !loud(); try { localStorage.setItem(LOUD_KEY, on ? '1' : '0'); } catch (e) {}
   $('mute-sw').setAttribute('aria-pressed', on); try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {}
-  sndReady = false; primeSounds(); beep(990, 250); toast(on ? 'Töne auch bei lautlosem Handy' : 'Töne folgen dem Handy'); });
+  sndReady = false; primeSounds(); beep(990, 250); renderSettings(); toast(on ? 'Töne auch im Stummmodus' : 'Töne mischen sich in die Musik'); });
+$('wake-sw').addEventListener('click', () => { const on = !wakeOn(); try { localStorage.setItem(WAKE_KEY, on ? '1' : '0'); } catch (e) {}
+  $('wake-sw').setAttribute('aria-pressed', on); if (on) keepAwake(); else releaseAwake(); toast(on ? 'Bildschirm bleibt an' : 'Bildschirm sperrt sich wie gewohnt'); });
 document.addEventListener('change', ev => { if (ev.target.id === 'pz-len') { try { localStorage.setItem(PAUSE_KEY, ev.target.value); } catch (e) {} toast(+ev.target.value ? 'Pause: ' + mmss(+ev.target.value) : 'Pausentimer aus'); } });
 document.addEventListener('change', ev => { if (ev.target.id === 'sp-dev') S.spDev = ev.target.value; if (ev.target.id === 'sp-dev' && S.spState?.player) spAction('dev', ev.target); });
 function renderMusic() {
@@ -822,7 +848,8 @@ function renderSettings() {
   renderKey();
   if (!S.ver) { S.ver = {}; api('GET', '/health').then(h => { S.ver = h; showVer(); showMark(); }).catch(() => {}); } else showVer();
   if (document.activeElement !== $('pz-len')) $('pz-len').value = String(pauseLen());
-  $('mute-sw').setAttribute('aria-pressed', loud());
+  $('mute-sw').setAttribute('aria-pressed', loud()); $('wake-sw').setAttribute('aria-pressed', wakeOn());
+  $('mute-txt').textContent = loud() ? 'Töne auch im Stummmodus, Musik stoppt dabei kurz' : 'Töne laufen über die Musik, aber nicht im Stummmodus';
   const sp = S.sp || {}, tok = spTok();
   $('sp-short').textContent = tok ? 'verbunden' : sp.client_id ? 'nicht angemeldet' : 'nicht eingerichtet';
   $('sp-login').innerHTML = !sp.client_id ? '' : tok ? '<p class="sub">Auf diesem Gerät angemeldet.</p><button class="btn3" id="sp-out">Abmelden</button>'
