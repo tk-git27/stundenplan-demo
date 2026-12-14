@@ -401,10 +401,10 @@ function renderGarminData(g) {
   else { $('gcap').textContent = 'Pro Tag · 14 Tage · Linie = Ziel ' + de(goal); cols('g-cols', days(14).map(d => ({d, v: byDay[ymd(d)]?.steps ?? null})), goal, v => de(v) + ' Schritte'); }
   const acts = (g.activities || []).filter(a => parse(a.day) > addDays(t, -28)), show = S.gall ? acts : acts.slice(0, 5);
   $('g-acts').innerHTML = show.length ? show.map(a => { const dd = parse(a.day), p = dayPlan(dd);
-    const lk = linkOf(a), picking = S.pick === a.id;
-    const btn = lk ? `<button class="linked${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}" title="Verknüpfung ändern">${chk}<span>${esc(lk.ex)}</span></button>`
+    const lk = linkOf(a), picking = S.pick === a.id, nb = useBlocks(a) ? blkLinks(a).length : 0;
+    const btn = nb ? `<button class="linked${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}" title="Verknüpfungen ändern">${chk}<span>${nb} ${nb === 1 ? 'Übung' : 'Übungen'}</span></button>` : useBlocks(a) && p.x.length ? `<button class="btn3 sm${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}">Verknüpfen</button>` : lk ? `<button class="linked${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}" title="Verknüpfung ändern">${chk}<span>${esc(lk.ex)}</span></button>`
       : p.x.length ? `<button class="btn3 sm${picking ? ' on' : ''}" data-link="${a.id}" aria-expanded="${picking}">Verknüpfen</button>` : '';
-    const pick = !picking ? '' : `<div class="pick"><span>${lk ? 'Andere Übung wählen oder lösen' : 'Mit welcher Übung?'}</span>${p.x.map((x, i) => `<button class="chip${lk && lk.ex === x.n ? ' cur' : ''}" data-lk="${a.id}|${i}">${esc(x.n)}</button>`).join('')}${lk ? `<button class="chip off" data-unlink="${a.id}" data-uday="${a.day}">Lösen</button><button class="chip" data-day="${a.day}">Zum Tag</button>` : ''}</div>`;
+    const pick = !picking ? '' : useBlocks(a) ? blocksPick(a) : `<div class="pick"><span>${lk ? 'Andere Übung wählen oder lösen' : 'Mit welcher Übung?'}</span>${p.x.map((x, i) => `<button class="chip${lk && lk.ex === x.n ? ' cur' : ''}" data-lk="${a.id}|${i}">${esc(x.n)}</button>`).join('')}${lk ? `<button class="chip off" data-unlink="${a.id}" data-uday="${a.day}">Lösen</button><button class="chip" data-day="${a.day}">Zum Tag</button>` : ''}</div>`;
     return `<div class="act"><div class="act-r"><div><b>${esc(a.name || a.type)}</b><small>${DAYS[(dd.getDay() + 6) % 7].slice(0, 2)} ${fmt(dd)} · ${Math.round((a.duration_s || 0) / 60)} min${a.distance_m ? ' · ' + de(a.distance_m / 1000, 1) + ' km' : ''}${a.avg_hr ? ' · ' + Math.round(a.avg_hr) + ' bpm' : ''}</small></div>${btn}</div>${pick}</div>`; }).join('') : '<p class="empty">Noch keine Aktivitäten abgerufen.</p>';
   $('g-more').classList.toggle('hidden', acts.length <= 5); $('g-more').textContent = S.gall ? 'Weniger anzeigen' : 'Alle ' + acts.length + ' anzeigen';
 }
@@ -417,8 +417,19 @@ const watchIc = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" str
 const links = day => ((S.log[day] || {})[WATCH]?.v || []).filter(l => l && l.ex);
 const linkOf = a => links(a.day).find(l => l.gid === a.id);
 const actsOn = day => (S.garmin?.activities || []).filter(a => a.day === day);
-const freeActs = day => actsOn(day).filter(a => !linkOf(a));
-const actLine = l => `${esc(l.name)} · ${l.min} min${l.m ? ' · ' + de(l.m) + ' m' : ''}${l.hf ? ' · Ø ' + l.hf + ' bpm' : ''}`;
+/* Krafttraining: Übungsblöcke (Sätze) aus der Garmin-Aktivität, einzeln mit Übungen verknüpfen */
+const blocksOf = a => { const B = (S.blocks || {})[a.id]; return Array.isArray(B) && B.length ? B : null; };
+const useBlocks = a => a.strength && (S.blocks || {})[a.id] !== false && !(S.blocks?.[a.id]?.error) && !(Array.isArray(S.blocks?.[a.id]) && !S.blocks[a.id].length);
+const blkLinks = a => links(a.day).filter(l => l.gid === a.id && l.blk != null);
+function loadBlocks(a) {
+  S.blocks = S.blocks || {}; if (S.blocks[a.id] !== undefined) return; S.blocks[a.id] = 'laden';
+  api('GET', '/garmin/activities/' + a.id + '/sets').then(r => { S.blocks[a.id] = r.blocks || []; }, e => { S.blocks[a.id] = {error: e.message}; })
+    .then(() => { if (curView === 'garmin') renderGarmin(); renderToday(); });
+}
+const blkSum = B => { const n = B.sets.length, r = B.sets.map(s => s.reps).filter(Boolean), t = B.sets.map(s => s.sec).filter(Boolean), kg = Math.max(0, ...B.sets.map(s => s.kg || 0));
+  return n + ' × ' + (r.length ? (new Set(r).size === 1 ? r[0] : r.join('/')) + ' Wdh.' : t.length ? (new Set(t).size === 1 ? t[0] : t.join('/')) + ' s' : 'Satz') + (kg ? ' · ' + de(kg, kg % 1 ? 1 : 0) + ' kg' : ''); };
+const freeActs = day => actsOn(day).filter(a => useBlocks(a) ? !(blocksOf(a) && blkLinks(a).length >= blocksOf(a).length) : !linkOf(a));
+const actLine = l => l.blk != null ? `${esc(l.name)} · ${esc(l.info || '')}` : `${esc(l.name)} · ${l.min} min${l.m ? ' · ' + de(l.m) + ' m' : ''}${l.hf ? ' · Ø ' + l.hf + ' bpm' : ''}`;
 function saveLinks(day, arr) {
   arr = arr.slice(-10); const d = (S.log[day] = S.log[day] || {});
   if (arr.length) d[WATCH] = {ty: 'watch', v: arr}; else delete d[WATCH];
@@ -438,19 +449,45 @@ function linkActivity(a, x) {
   if (isCheck(x)) { delete S.open[a.day + '|' + x.n]; putLog(a.day, x, 0, 1); }  // verknüpft = erledigt
   toast('Verknüpft mit ' + x.n);
 }
-function restoreCardio(day, l) {  // Werte, die beim Verknüpfen in die Ausdauer-Übung kamen, wieder entfernen
+function restoreCardio(day, l) {  // Werte, die beim Verknüpfen in die Übung kamen, wieder entfernen
   const x = dayPlan(parse(day)).x.find(x => x.n === l.ex); if (!x) return;
+  if (l.blk != null) { const v = l.prev && l.prev.some(a => a != null) ? l.prev.slice() : null; const d = (S.log[day] = S.log[day] || {});
+    if (v) d[x.n] = {ty: x.ty, v}; else delete d[x.n]; renderAll(); persist(day, x.n, x.ty, v || x.sets.map(() => null)); return; }
   if (isCheck(x)) { if (!links(day).some(o => o.ex === x.n && o.gid !== l.gid)) putLog(day, x, 0, l.prev ?? null); return; }
   if (x.ty !== 'cardio') return;
   const cur = val(day, x, 0); if (!cur || cur.gid !== l.gid) return;
   const back = l.prev ? {...l.prev} : {}; if (cur.done) back.done = true; else delete back.done;
   putLog(day, x, 0, Object.keys(back).length ? back : null);
 }
-function unlinkActivity(day, gid) { const l = links(day).find(o => o.gid === gid); if (l) restoreCardio(day, l); S.pick = null; saveLinks(day, links(day).filter(o => o.gid !== gid)); toast('Verknüpfung gelöst'); }
+function unlinkActivity(day, gid) { links(day).filter(o => o.gid === gid).forEach(l => restoreCardio(day, l)); S.pick = null; saveLinks(day, links(day).filter(o => o.gid !== gid)); toast('Verknüpfung gelöst'); }
+function linkBlock(a, i, x) {
+  const B = blocksOf(a)?.[i], day = a.day; if (!B) return; S.pick = null; S.pickx = null;
+  const old = blkLinks(a).find(l => l.blk === i); if (old && old.ex === x.n) return;
+  if (old) restoreCardio(day, old);
+  const cur = L(day, x), prev = cur ? cur.v.slice() : null;
+  const v = x.sets.map((t, s) => { const st = B.sets[s], keep = cur?.v?.[s] ?? null; if (!st) return keep;
+    const n = x.ty === 'sec' ? st.sec : x.ty === 'reps' ? st.reps : x.ty === 'dist' ? t : null; if (n == null) return keep;
+    return (x.kg || st.kg) && x.ty !== 'sec' ? {v: n, kg: st.kg || 0} : n; });
+  (S.log[day] = S.log[day] || {})[x.n] = {ty: x.ty, v}; delete S.open[day + '|' + x.n];
+  const l = {gid: a.id, blk: i, ex: x.n, name: B.name, info: blkSum(B), prev};
+  saveLinks(day, links(day).filter(o => !(o.gid === a.id && o.blk === i)).concat([l]));
+  checkBest(day, x, v); persist(day, x.n, x.ty, v); toast(B.name + ' → ' + x.n);
+}
+function unlinkBlock(day, gid, i) { const l = links(day).find(o => o.gid === gid && o.blk === i); if (!l) return; restoreCardio(day, l); saveLinks(day, links(day).filter(o => o !== l)); toast('Verknüpfung gelöst'); }
+function blocksPick(a) {  // Garmin-Seite: jeder Übungsblock bekommt eine Auswahl
+  const B = S.blocks?.[a.id], p = dayPlan(parse(a.day)), opts = p.x.map((x, i) => [x, i]).filter(([x]) => !isCheck(x) && x.ty !== 'cardio');
+  if (B === undefined) loadBlocks(a);
+  if (!Array.isArray(B)) return `<div class="pick"><span>Sätze werden geladen …</span></div>`;
+  const lk = blkLinks(a);
+  return `<div class="pick blks">${B.map((b, i) => { const cur = lk.find(l => l.blk === i);
+    return `<label class="blk"><span><b>${esc(b.name)}</b><small>${esc(blkSum(b))}</small></span><select data-blk="${a.id}|${i}" aria-label="Übung für ${esc(b.name)}"><option value="">–</option>${opts.map(([x, j]) => `<option value="${j}"${cur && cur.ex === x.n ? ' selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>`; }).join('')}<button class="chip" data-day="${a.day}">Zum Tag</button></div>`;
+}
 function exLinks(day, x, e) {  // in der Übungskarte: verknüpfte Aktivitäten und ggf. Auswahl
-  let h = links(day).filter(l => l.ex === x.n).map(l => `<div class="watch"><span>⌚ ${actLine(l)}</span><button class="unlink" data-unlink="${l.gid}" aria-label="Verknüpfung lösen" title="Verknüpfung lösen">×</button></div>`).join('');
+  let h = links(day).filter(l => l.ex === x.n).map(l => `<div class="watch"><span>⌚ ${actLine(l)}</span><button class="unlink" ${l.blk != null ? `data-ublk="${l.gid}|${l.blk}" data-uday="${day}"` : `data-unlink="${l.gid}"`} aria-label="Verknüpfung lösen" title="Verknüpfung lösen">×</button></div>`).join('');
   if (S.pickx === day + '|' + e) { const fr = freeActs(day);
-    h += `<div class="pick"><span>Welche Aktivität?</span>${fr.map(a => `<button class="chip" data-lk="${a.id}|${e}">${esc(a.name || a.type)} · ${Math.round((a.duration_s || 0) / 60)} min</button>`).join('')}</div>`; }
+    h += `<div class="pick"><span>Welche Aktivität?</span>${fr.map(a => { if (!useBlocks(a)) return `<button class="chip" data-lk="${a.id}|${e}">${esc(a.name || a.type)} · ${Math.round((a.duration_s || 0) / 60)} min</button>`;
+      const B = S.blocks?.[a.id]; if (B === undefined) loadBlocks(a); if (!Array.isArray(B)) return `<span class="chip off">${esc(a.name || a.type)} …</span>`;
+      const used = blkLinks(a).map(l => l.blk); return B.map((b, i) => used.includes(i) ? '' : `<button class="chip" data-lkb="${a.id}|${i}|${e}">${esc(b.name)} · ${esc(blkSum(b))}</button>`).join(''); }).join('')}</div>`; }
   return h;
 }
 
@@ -547,7 +584,7 @@ async function keepAwake() {
   if (!wakeOn() || document.hidden) return;
   if ('wakeLock' in navigator && window.isSecureContext) {
     if (WL) return; try { WL = await navigator.wakeLock.request('screen'); WL.addEventListener('release', () => { WL = null; }); return; } catch (e) {} }
-  if (!WV) { WV = document.createElement('video'); WV.setAttribute('playsinline', ''); WV.setAttribute('aria-hidden', 'true'); WV.muted = true; WV.loop = true; WV.src = 'wach.mp4';
+  if (!WV) { WV = document.createElement('video'); WV.setAttribute('playsinline', ''); WV.setAttribute('muted', ''); WV.setAttribute('aria-hidden', 'true'); WV.disableRemotePlayback = true; WV.muted = true; WV.loop = true; WV.src = 'wach.mp4';
     WV.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none'; document.body.appendChild(WV); }
   if (WV.paused) WV.play().catch(() => {});
 }
@@ -555,24 +592,29 @@ function releaseAwake() { if (WL) { WL.release().catch(() => {}); WL = null; } i
 document.addEventListener('pointerdown', keepAwake, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
 const LOUD_KEY = 'sr_loud', loud = () => localStorage.getItem(LOUD_KEY) !== '0';
-const SND = {}; ['kurz', 'hoch', 'lang'].forEach(n => { try { SND[n] = new Audio('sounds/' + n + '.wav'); SND[n].preload = 'auto'; } catch (e) {} });
-let sndReady = false;
-function primeSounds() {  // iPhone: jede Audiodatei einmal bei einer Berührung starten, danach darf sie von selbst spielen
-  if (sndReady || !loud()) return; sndReady = true;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-  Object.values(SND).forEach(a => { a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; sndReady = false; }); });
+/* Töne über Web Audio. Der Ton wird nur für die Pieps kurz geholt, damit laufende Musik beim Öffnen der Seite weiterläuft.
+   Stummmodus an: für die Pieps Wiedergabe-Modus (klingt auch bei lautlosem iPhone, Musik hält kurz an), danach wieder freigeben. */
+let AC = null, acIdle = null;
+const setSession = t => { try { if (navigator.audioSession && navigator.audioSession.type !== t) navigator.audioSession.type = t; } catch (e) {} };
+function unlockAudio() {  // bei der ersten Berührung freischalten, ohne etwas abzuspielen
+  if (AC) return; try { setSession('ambient'); AC = new (window.AudioContext || window.webkitAudioContext)(); AC.resume().then(() => AC.suspend()).catch(() => {}); } catch (e) { AC = null; }
 }
-document.addEventListener('pointerdown', primeSounds, true);
+document.addEventListener('pointerdown', unlockAudio, true);
 let spResume = null;
 function resumeMusicLater() {  // Spotify über die Seite angemeldet und lief: nach den Tönen wieder starten
   if (!S.spState?.player?.is_playing) return; clearTimeout(spResume);
-  spResume = setTimeout(() => { spApi('PUT', '/me/player/play').catch(() => {}); }, 1500);
+  spResume = setTimeout(() => { spApi('PUT', '/me/player/play').catch(() => {}); }, 1800);
 }
 function beep(f = 880, ms = 150) {
-  if (loud()) { resumeMusicLater(); const a = SND[f < 700 ? 'kurz' : ms >= 300 ? 'lang' : 'hoch']; if (a) { try { a.currentTime = 0; const p = a.play(); if (p) p.catch(() => beepWA(f, ms)); return; } catch (e) {} } }
-  beepWA(f, ms);
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    setSession(loud() ? 'playback' : 'ambient'); if (loud()) resumeMusicLater();
+    const go = () => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.frequency.value = f; o.connect(g); g.connect(AC.destination);
+      g.gain.setValueAtTime(.35, t); g.gain.setTargetAtTime(0, t + ms / 1000 - .03, .01); o.start(t); o.stop(t + ms / 1000); };
+    if (AC.state === 'running') go(); else AC.resume().then(go).catch(() => {});
+    clearTimeout(acIdle); acIdle = setTimeout(() => { AC.suspend().catch(() => {}); setSession('ambient'); }, 1200);
+  } catch (e) {}
 }
-function beepWA(f = 880, ms = 150) { try { const a = beep.ctx = beep.ctx || new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime); o.start(); o.stop(a.currentTime + ms / 1000); } catch (e) {} }
 function timerHead() { const x = T.x; $('t-title').textContent = x.n + (x.ty === 'sec' ? ' · Satz ' + (T.s + 1) + (T.sides > 1 ? ' · Seite ' + T.side : '') : ''); if (T.sub) $('t-sub').textContent = T.sub; }
 function openTimer(e, s) {
   if (PH) { clearInterval(PH.run); PH = null; $('t-clock').classList.remove('pre'); $('t-stop').textContent = 'Stopp & eintragen'; $('t-x').textContent = 'Abbrechen'; }
@@ -637,6 +679,8 @@ document.addEventListener('click', async ev => {
   if (b.dataset.link) { const id = +b.dataset.link; S.pick = S.pick === id ? null : id; renderGarmin(); return; }
   if (b.dataset.pickx) { const k = date + '|' + b.dataset.pickx; S.pickx = S.pickx === k ? null : k; renderToday(); return; }
   if (b.dataset.lk) { const [id, i] = b.dataset.lk.split('|').map(Number), a = (S.garmin?.activities || []).find(a => a.id === id); if (a) { const x = dayPlan(parse(a.day)).x[i]; if (x) linkActivity(a, x); } return; }
+  if (b.dataset.lkb) { const [id, i, e] = b.dataset.lkb.split('|').map(Number), a = (S.garmin?.activities || []).find(a => a.id === id); if (a) { const x = dayPlan(parse(a.day)).x[e]; if (x) linkBlock(a, i, x); } return; }
+  if (b.dataset.ublk) { const [id, i] = b.dataset.ublk.split('|').map(Number); unlinkBlock(b.dataset.uday || date, id, i); return; }
   if (b.dataset.unlink) { unlinkActivity(b.dataset.uday || date, +b.dataset.unlink); return; }
   if (b.dataset.sp) { spAction(b.dataset.sp, b); return; }
   if (b.id === 'sp-in') { spLogin(); return; }
@@ -682,6 +726,8 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', async ev => {
   const el = ev.target;
+  if (el.dataset.blk) { const [id, i] = el.dataset.blk.split('|').map(Number), a = (S.garmin?.activities || []).find(a => a.id === id); if (!a) return;
+    if (el.value === '') unlinkBlock(a.day, id, i); else { const x = dayPlan(parse(a.day)).x[+el.value]; if (x) linkBlock(a, i, x); } S.pick = id; renderGarmin(); return; }
   if (el.dataset.c) { const date = ymd(S.sel), x = dayPlan(S.sel).x[+el.closest('.cardio').dataset.e], v = Object.assign({}, val(date, x, 0) || {}), n = el.value === '' ? null : +el.value;
     if (n == null) delete v[el.dataset.c]; else v[el.dataset.c] = n; delete v.src; putLog(date, x, 0, Object.keys(v).length ? v : null); return; }
   if (!el.closest('#editor')) return;
@@ -814,8 +860,8 @@ async function spAction(a, btn) {
   if (a === 'ref') spRefresh();
 }
 $('mute-sw').addEventListener('click', () => { const on = !loud(); try { localStorage.setItem(LOUD_KEY, on ? '1' : '0'); } catch (e) {}
-  $('mute-sw').setAttribute('aria-pressed', on); try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {}
-  sndReady = false; primeSounds(); beep(990, 250); renderSettings(); toast(on ? 'Töne auch im Stummmodus' : 'Töne mischen sich in die Musik'); });
+  $('mute-sw').setAttribute('aria-pressed', on);
+  beep(990, 250); renderSettings(); toast(on ? 'Töne auch im Stummmodus' : 'Töne mischen sich in die Musik'); });
 $('wake-sw').addEventListener('click', () => { const on = !wakeOn(); try { localStorage.setItem(WAKE_KEY, on ? '1' : '0'); } catch (e) {}
   $('wake-sw').setAttribute('aria-pressed', on); if (on) keepAwake(); else releaseAwake(); toast(on ? 'Bildschirm bleibt an' : 'Bildschirm sperrt sich wie gewohnt'); });
 document.addEventListener('change', ev => { if (ev.target.id === 'pz-len') { try { localStorage.setItem(PAUSE_KEY, ev.target.value); } catch (e) {} toast(+ev.target.value ? 'Pause: ' + mmss(+ev.target.value) : 'Pausentimer aus'); } });

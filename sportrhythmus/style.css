@@ -354,5 +354,11 @@ html{scroll-padding-top:calc(var(--hh,0px) + 70px)}
 .vl b{font-size:14px}.vl ul{margin:6px 0 0;padding-left:18px;color:var(--mu);font-size:14px}.vl li+li{margin-top:4px}
 .setrow .lbl{display:grid;gap:2px}.setrow .lbl small{color:var(--sub);font-size:12px;font-weight:400}
 .setrow .toggle{padding:0;min-height:44px;flex:none}
+/* Krafttraining-Blöcke: Name + Sätze links, Übung rechts */
+.pick.blks{display:grid;gap:8px}
+.blk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,10.5em);gap:10px;align-items:center;font-size:14px}
+.blk span{display:grid;min-width:0}.blk b{font-weight:600;overflow-wrap:anywhere}.blk small{color:var(--sub);font-size:12px}
+.blk select{width:100%;min-height:40px}
+.pick.blks .chip{justify-self:start}
 .demo-bar{background:#0f1a14;color:var(--sub);font-size:12px;text-align:center;padding:4px 12px;border-bottom:1px solid var(--bd)}
 .demo-bar button{background:transparent;border:1px solid var(--bd2);color:var(--ink);border-radius:6px;padding:2px 8px;margin-left:6px;cursor:pointer}

@@ -116,7 +116,13 @@ function handle(method, path, q, body) {
   if (path === '/garmin/sync') { DB.lastSync = new Date().toISOString(); save(); return ok({ok: true, days: 3, sleeps: 3, activities: 0}); }
   if (path === '/garmin/dashboard') { const end = q.get('end'), start = ymd(addDays(parse(end), -(+q.get('days') || 28) + 1));
     return ok({dailies: Object.values(DB.dailies).filter(d => d.day >= start && d.day <= end).sort((a, b) => a.day < b.day ? -1 : 1),
-      activities: DB.acts.filter(a => a.day >= start && a.day <= end).sort((a, b) => a.start < b.start ? 1 : -1)}); }
+      activities: DB.acts.filter(a => a.day >= start && a.day <= end).sort((a, b) => a.start < b.start ? 1 : -1).map(a => ({...a, strength: /strength/.test(a.type || '')}))}); }
+  if ((m = path.match(/^\/garmin\/activities\/(\d+)\/sets$/))) { const a = DB.acts.find(a => a.id === +m[1]); if (!a) return err(404, 'Aktivität nicht gefunden');
+    // Beispiel: so liest das NAS die Sätze aus der Garmin-Datei
+    return ok({id: a.id, blocks: [
+      {name: 'Ausfallschritte', cat: 'lunge', sub: 'lunge', sets: [{reps: 10, sec: 40}, {reps: 10, sec: 38}, {reps: 9, sec: 37}]},
+      {name: 'Seitstütz', cat: 'plank', sub: 'side_plank', sets: [{sec: 45}, {sec: 42}, {sec: 40}]},
+      {name: 'Crunch', cat: 'crunch', sub: 'crunch', sets: [{reps: 12}, {reps: 10}, {reps: 8}]}]}); }
   if (path === '/log/bests') { const out = {}, n = v => v && typeof v === 'object' ? (v.v ?? v.m) : v;
     Object.keys(DB.log).sort().forEach(d => Object.entries(DB.log[d]).forEach(([ex, e]) => { const vs = e.v || []; let b = null;
       if (e.ty === 'watch') return;
